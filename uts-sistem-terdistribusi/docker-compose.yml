@@ -1,0 +1,70 @@
+services:
+  nats:
+    image: nats:2.10-alpine
+    command: "-js -m 8222"
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: password123
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+
+  minio-init:
+    image: minio/mc
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      sleep 5;
+      /usr/bin/mc alias set myminio http://minio:9000 admin password123;
+      /usr/bin/mc mb --ignore-existing myminio/bronze;
+      /usr/bin/mc mb --ignore-existing myminio/silver;
+      /usr/bin/mc mb --ignore-existing myminio/gold;
+      exit 0;
+      "
+
+  app:
+    build: ./app
+    depends_on:
+      - nats
+    ports:
+      - "8000:8000"
+
+  consumer:
+    build: ./consumer
+    depends_on:
+      - nats
+      - minio-init
+
+  airflow:
+    build: ./airflow
+    depends_on:
+      - minio-init
+    environment:
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__WEBSERVER__SECRET_KEY: "uts-secret-key"
+    command: standalone
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+
+  dashboard:
+    build: ./dashboard
+    depends_on:
+      - minio-init
+    ports:
+      - "8501:8501"
+
+volumes:
+  minio_data:
