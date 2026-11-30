@@ -44,7 +44,7 @@ async def generate_dummy_orders():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global nc
-    for _ in range(10):
+    for _ in range(15):
         try:
             nc = await nats.connect("nats://nats:4222")
             break
