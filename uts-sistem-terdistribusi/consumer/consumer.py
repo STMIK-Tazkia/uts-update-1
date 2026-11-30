@@ -13,11 +13,23 @@ s3 = boto3.client(
 
 
 async def main():
+    for _ in range(20):
+        try:
+            s3.list_buckets()
+            for bucket in ["bronze", "silver", "gold"]:
+                try:
+                    s3.create_bucket(Bucket=bucket)
+                except Exception:
+                    pass
+            break
+        except Exception:
+            await asyncio.sleep(2)
+
     nc = None
-    for _ in range(15):
+    for _ in range(20):
         try:
             nc = await nats.connect("nats://nats:4222")
-            print("Terhubung ke NATS!")
+            print("Terhubung ke NATS & MinIO!")
             break
         except Exception:
             await asyncio.sleep(2)
