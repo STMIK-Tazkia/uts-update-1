@@ -23,9 +23,11 @@ except ImportError:
 class ImmudbContractStore:
     """Wrapper for immudb operations on Islamic banking contracts"""
     
-    def __init__(self, host: str = "localhost", port: int = 3322, 
-                 username: str = "immudb", password: str = "immudb", 
+    def __init__(self, host: str | None = None, port: int | None = None,
+                 username: str = "immudb", password: str = "immudb",
                  database: str = "contracts"):
+        host = host or os.environ.get("IMMUDB_HOST", "localhost")
+        port = port or int(os.environ.get("IMMUDB_PORT", "3322"))
         self.client = ImmudbClient(f"{host}:{port}")
         self.username = username
         self.password = password

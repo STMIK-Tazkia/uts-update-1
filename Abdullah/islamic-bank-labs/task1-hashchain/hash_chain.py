@@ -127,8 +127,16 @@ def demo():
     print("=" * 70)
     print("TASK 1: Hash Chain Demo - SHA-256 Contract Notes")
     print("=" * 70)
-    
-    chain = HashChain("contract_chain.json")
+
+    # Start from a clean chain so the demo is repeatable. The previous run ends
+    # with a deliberately tampered chain; loading it again would make the
+    # initial verification fail before the demo even starts.
+    storage = Path(__file__).with_name("contract_chain.json")
+    if storage.exists():
+        storage.unlink()
+        print(f"\n[reset] Removed previous demo file: {storage.name}")
+
+    chain = HashChain(str(storage))
     
     # Add two versions of akad:1
     print("\n[+] Adding contract versions...")

@@ -39,9 +39,12 @@ jobs:
       - name: Start the five stores
         working-directory: ${{ env.LAB }}/task2-5dbs
         run: |
-          docker compose -f docker-compose.dbs.yml up -d --wait --wait-timeout 600 \
+          docker compose -f docker-compose.dbs.yml config --quiet
+          docker compose -f docker-compose.dbs.yml up -d \
             postgres redis scylla clickhouse opensearch
+          sleep 20
           docker compose -f docker-compose.dbs.yml ps
+          docker compose -f docker-compose.dbs.yml logs --no-color --tail 80
 
       - name: Create OpenSearch indices
         working-directory: ${{ env.LAB }}/task2-5dbs
