@@ -12,14 +12,12 @@ from typing import Optional, List, Dict, Any
 try:
     from immudb.client import ImmudbClient
     from immudb.constants import PERMISSION_ADMIN
-    from immudb.schema import Schema
 except ImportError:
     print("Installing immudb-py...")
     import subprocess
     subprocess.check_call([sys.executable, "-m", "pip", "install", "immudb-py"])
     from immudb.client import ImmudbClient
     from immudb.constants import PERMISSION_ADMIN
-    from immudb.schema import Schema
 
 
 class ImmudbContractStore:
@@ -28,7 +26,7 @@ class ImmudbContractStore:
     def __init__(self, host: str = "localhost", port: int = 3322, 
                  username: str = "immudb", password: str = "immudb", 
                  database: str = "contracts"):
-        self.client = ImmudbClient(host=host, port=port)
+        self.client = ImmudbClient(f"{host}:{port}")
         self.username = username
         self.password = password
         self.database = database
@@ -37,7 +35,11 @@ class ImmudbContractStore:
     def _login(self):
         """Authenticate and select database"""
         self.client.login(self.username, self.password)
-        self.client.useDatabase(self.database)
+        try:
+            self.client.useDatabase(self.database)
+        except Exception:
+            self.client.createDatabase(self.database)
+            self.client.useDatabase(self.database)
         print(f"[OK] Connected to immudb database: {self.database}")
     
     def verified_set(self, key: str, value: str) -> Dict[str, Any]:
@@ -55,12 +57,12 @@ class ImmudbContractStore:
         result = {
             'id': tx.id,
             'verified': tx.verified,
-            'index': tx.index,
+            'index': tx.id,
             'key': key,
             'value': value
         }
         print(f"📝 verifiedSet: {key} = {value[:50]}...")
-        print(f"   TxID: {tx.id}, Index: {tx.index}, Verified: {tx.verified}")
+        print(f"   TxID: {tx.id}, Index: {tx.id}, Verified: {tx.verified}")
         return result
     
     def verified_get(self, key: str) -> Dict[str, Any]:
@@ -75,30 +77,31 @@ class ImmudbContractStore:
             'key': key,
             'value': entry.value.decode('utf-8') if entry.value else None,
             'verified': entry.verified,
-            'index': entry.index,
+            'index': entry.id,
             'tx_id': entry.id
         }
         print(f"📖 verifiedGet: {key}")
         print(f"   Value: {result['value'][:50]}...")
-        print(f"   Index: {entry.index}, Verified: {entry.verified}")
+        print(f"   Index: {entry.id}, Verified: {entry.verified}")
         return result
     
     def history(self, key: str) -> List[Dict[str, Any]]:
         """
         Get full history of a key (all versions).
-        Returns list of historical entries with timestamps.
+        Returns list of historical entries with transaction IDs.
         """
         key_bytes = key.encode('utf-8')
-        history = self.client.history(key_bytes)
+        history = self.client.history(key_bytes, 0, 100, False)
         
         results = []
         for entry in history:
+            tx_val = getattr(entry, 'tx', getattr(entry, 'id', None))
             results.append({
                 'key': key,
                 'value': entry.value.decode('utf-8') if entry.value else None,
-                'index': entry.index,
-                'tx_id': entry.id,
-                'timestamp': entry.timestamp
+                'index': tx_val,
+                'tx_id': tx_val,
+                'timestamp': getattr(entry, 'timestamp', 'N/A')
             })
         
         print(f"📜 History for {key}: {len(results)} versions")
@@ -119,8 +122,8 @@ class ImmudbContractStore:
             'key': key,
             'value': entry.value.decode('utf-8') if entry.value else None,
             'verified': entry.verified,
-            'index': entry.index,
-            'inclusion_proof': entry.proof is not None
+            'index': entry.id,
+            'inclusion_proof': entry.verified
         }
         print(f"[SAFE] safeGet: {key}")
         print(f"   Value: {result['value'][:50]}...")
@@ -131,7 +134,7 @@ class ImmudbContractStore:
         """Create a named reference to a key (like a branch/tag)"""
         ref = self.client.setReference(reference.encode(), key.encode())
         print(f"[REF] Reference set: {reference} -> {key}")
-        return {'reference': reference, 'key': key, 'index': ref.index}
+        return {'reference': reference, 'key': key, 'index': getattr(ref, 'id', None)}
     
     def get_reference(self, reference: str) -> Dict[str, Any]:
         """Resolve a reference to its key and value"""
@@ -142,15 +145,16 @@ class ImmudbContractStore:
             'reference': reference,
             'key': key,
             'value': entry.value.decode('utf-8') if entry.value else None,
-            'index': entry.index
+            'index': entry.id
         }
     
     def current_root(self) -> Dict[str, Any]:
         """Get current Merkle tree root"""
-        root = self.client.currentRoot()
+        state = self.client.currentState()
+        root_hash = getattr(state, 'txHash', b'')
         return {
-            'root': root.root.hex(),
-            'index': root.index
+            'root': root_hash.hex() if isinstance(root_hash, bytes) else str(root_hash),
+            'index': getattr(state, 'txId', None)
         }
 
 

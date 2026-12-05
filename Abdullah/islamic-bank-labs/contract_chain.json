@@ -1,0 +1,26 @@
+[
+  {
+    "contract_id": "akad:1",
+    "version": 1,
+    "content": "Mudharabah Agreement v1 - CHANGED: profit share 90/10 (FRAUD)",
+    "timestamp": 1796476390.1286185,
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "hash": "0813e2cb20a608e190a59bf7daf3ff457b6931b73357c96ef0f6e2fa6c48b75c"
+  },
+  {
+    "contract_id": "akad:1",
+    "version": 2,
+    "content": "Mudharabah Agreement v2 - Additional capital 50M, profit share 65/35",
+    "timestamp": 1796476390.132454,
+    "prev_hash": "0813e2cb20a608e190a59bf7daf3ff457b6931b73357c96ef0f6e2fa6c48b75c",
+    "hash": "db3055813505dc05815b0942f937d9faec6ba4b76ff38eba68f58f2c679c6ae4"
+  },
+  {
+    "contract_id": "akad:2",
+    "version": 1,
+    "content": "Musharakah Agreement - Joint venture 200M IDR, equal shares",
+    "timestamp": 1796476390.1327107,
+    "prev_hash": "db3055813505dc05815b0942f937d9faec6ba4b76ff38eba68f58f2c679c6ae4",
+    "hash": "9586b181af73b286c26e69c9d26f4e2ec8f47f0963d6e7849721da39dc3a5752"
+  }
+]

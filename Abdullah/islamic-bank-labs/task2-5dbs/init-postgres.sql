@@ -107,7 +107,7 @@ CREATE INDEX idx_contracts_type_status ON core.contracts (contract_type, status)
 -- ============================================================
 
 -- Partition transactions by month
-CREATE TABLE core.transactions_partitioned (LIKE core.transactions INCLUDING ALL) PARTITION BY RANGE (timestamp);
+CREATE TABLE core.transactions_partitioned (LIKE core.transactions INCLUDING ALL EXCLUDING INDEXES) PARTITION BY RANGE (timestamp);
 
 -- Create monthly partitions for 2024
 DO $$

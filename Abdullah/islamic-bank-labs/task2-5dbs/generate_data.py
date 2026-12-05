@@ -244,9 +244,8 @@ def write_cql(accounts: List[Dict], transactions: List[Dict], output_dir: Path):
         for txn in transactions[:10000]:
             f.write(f"INSERT INTO transactions (txn_id, account_id, amount, currency, txn_type, description, timestamp, merchant, balance_after, sharia_metadata) ")
             f.write(f"VALUES ('{txn['txn_id']}', '{txn['account_id']}', {txn['amount']}, '{txn['currency']}', ")
-            f.write(f"'{txn['txn_type']}', '{txn['description'].replace(\"'\", \"''\")}', ")
-            f.write(f"'{txn['timestamp']}', '{txn['merchant']}', {txn['balance_after']}, '{txn['sharia_metadata']}');\n")
-    
+            desc = txn['description'].replace("'", "''")
+            f.write(f"'{txn['txn_type']}', '{desc}', ")
     print(f"✅ Written ScyllaDB CQL to {output_dir}/load_scylla.cql")
 
 

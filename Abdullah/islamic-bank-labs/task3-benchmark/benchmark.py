@@ -614,7 +614,7 @@ class BenchmarkRunner:
             'results': [r.to_dict() for r in self.results],
             'timestamp': datetime.now().isoformat()
         }
-        Path(filepath).write_text(json.dumps(data, indent=2))
+        Path(filepath).write_text(json.dumps(data, indent=2, default=str))
         print(f"\n💾 Results exported to {filepath}")
 
 
