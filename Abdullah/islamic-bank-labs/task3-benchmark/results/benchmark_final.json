@@ -1,0 +1,530 @@
+{
+  "meta": {
+    "label": "lab-final",
+    "generated_at": "2026-12-05T17:21:13+00:00",
+    "dataset": {
+      "accounts": 10000,
+      "transactions": 100000,
+      "month": "2024-01-01",
+      "text_query": "zakat"
+    },
+    "protocol": {
+      "warmup_runs": 50,
+      "measured_runs": 200,
+      "heavy_runs": 5,
+      "percentile_method": "nearest-rank",
+      "execution": "sequential, single client, localhost",
+      "account_sample": 200,
+      "text_query": "zakat"
+    },
+    "environment_notes": [
+      "PostgreSQL 16.6, Redis 5.0.14.1 and OpenSearch 2.19.1 ran natively on Windows.",
+      "ClickHouse 26.12 ran in WSL2 and was queried over HTTP on port 8123; its latency includes the virtual network and JSON serialisation.",
+      "ScyllaDB is not measured; no value is estimated or copied from another machine.",
+      "The host has 3.75 GB RAM, four Intel N100 cores and very limited free disk."
+    ],
+    "source_files": [
+      "benchmark_3stores.json",
+      "benchmark_clickhouse.json",
+      "write_pg.json",
+      "write_redis.json",
+      "write_clickhouse.json",
+      "write_opensearch.json"
+    ]
+  },
+  "read_latency": [
+    {
+      "db": "PostgreSQL",
+      "pattern": "point",
+      "status": "ok",
+      "p50_ms": 0.369,
+      "p95_ms": 0.516,
+      "p99_ms": 0.553,
+      "mean_ms": 0.394,
+      "std_ms": 0.061,
+      "min_ms": 0.317,
+      "max_ms": 0.569,
+      "qps": 2533.5,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 0.0789,
+      "note": ""
+    },
+    {
+      "db": "PostgreSQL",
+      "pattern": "range",
+      "status": "ok",
+      "p50_ms": 0.382,
+      "p95_ms": 0.538,
+      "p99_ms": 0.618,
+      "mean_ms": 0.386,
+      "std_ms": 0.087,
+      "min_ms": 0.278,
+      "max_ms": 0.652,
+      "qps": 2583.03,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 0.0774,
+      "note": ""
+    },
+    {
+      "db": "PostgreSQL",
+      "pattern": "aggregation",
+      "status": "ok",
+      "p50_ms": 4.607,
+      "p95_ms": 5.97,
+      "p99_ms": 6.493,
+      "mean_ms": 4.764,
+      "std_ms": 0.684,
+      "min_ms": 2.911,
+      "max_ms": 6.725,
+      "qps": 209.84,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 0.9531,
+      "note": ""
+    },
+    {
+      "db": "PostgreSQL",
+      "pattern": "fulltext",
+      "status": "ok",
+      "p50_ms": 3.409,
+      "p95_ms": 4.735,
+      "p99_ms": 5.692,
+      "mean_ms": 3.55,
+      "std_ms": 1.034,
+      "min_ms": 2.27,
+      "max_ms": 13.107,
+      "qps": 281.58,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 0.7103,
+      "note": ""
+    },
+    {
+      "db": "Redis",
+      "pattern": "point",
+      "status": "ok",
+      "p50_ms": 0.15,
+      "p95_ms": 0.237,
+      "p99_ms": 0.265,
+      "mean_ms": 0.155,
+      "std_ms": 0.03,
+      "min_ms": 0.113,
+      "max_ms": 0.269,
+      "qps": 6423.76,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 0.0311,
+      "note": ""
+    },
+    {
+      "db": "Redis",
+      "pattern": "range",
+      "status": "ok",
+      "p50_ms": 0.291,
+      "p95_ms": 0.612,
+      "p99_ms": 0.675,
+      "mean_ms": 0.338,
+      "std_ms": 0.13,
+      "min_ms": 0.21,
+      "max_ms": 0.801,
+      "qps": 2950.0,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 0.0678,
+      "note": ""
+    },
+    {
+      "db": "Redis",
+      "pattern": "aggregation",
+      "status": "ok",
+      "p50_ms": 84.007,
+      "p95_ms": 93.628,
+      "p99_ms": 93.628,
+      "mean_ms": 77.4,
+      "std_ms": 16.256,
+      "min_ms": 53.521,
+      "max_ms": 93.628,
+      "qps": 12.92,
+      "warmup_runs": 5,
+      "measure_runs": 5,
+      "successes": 5,
+      "errors": 0,
+      "total_time_s": 0.387,
+      "note": ""
+    },
+    {
+      "db": "Redis",
+      "pattern": "fulltext",
+      "status": "ok",
+      "p50_ms": 1743.102,
+      "p95_ms": 1880.387,
+      "p99_ms": 1880.387,
+      "mean_ms": 1764.203,
+      "std_ms": 78.998,
+      "min_ms": 1685.483,
+      "max_ms": 1880.387,
+      "qps": 0.57,
+      "warmup_runs": 5,
+      "measure_runs": 5,
+      "successes": 5,
+      "errors": 0,
+      "total_time_s": 8.821,
+      "note": ""
+    },
+    {
+      "db": "ScyllaDB",
+      "pattern": "point",
+      "status": "not-measured",
+      "p50_ms": null,
+      "p95_ms": null,
+      "p99_ms": null,
+      "qps": null,
+      "errors": null,
+      "note": "ScyllaDB could not be started on the 4 GB Windows host (no Docker, insufficient WSL2 memory, cassandra-driver incompatible with Python 3.13). The loader and schema are included; the value is intentionally absent."
+    },
+    {
+      "db": "ScyllaDB",
+      "pattern": "range",
+      "status": "not-measured",
+      "p50_ms": null,
+      "p95_ms": null,
+      "p99_ms": null,
+      "qps": null,
+      "errors": null,
+      "note": "ScyllaDB could not be started on the 4 GB Windows host (no Docker, insufficient WSL2 memory, cassandra-driver incompatible with Python 3.13). The loader and schema are included; the value is intentionally absent."
+    },
+    {
+      "db": "ScyllaDB",
+      "pattern": "aggregation",
+      "status": "not-measured",
+      "p50_ms": null,
+      "p95_ms": null,
+      "p99_ms": null,
+      "qps": null,
+      "errors": null,
+      "note": "ScyllaDB could not be started on the 4 GB Windows host (no Docker, insufficient WSL2 memory, cassandra-driver incompatible with Python 3.13). The loader and schema are included; the value is intentionally absent."
+    },
+    {
+      "db": "ScyllaDB",
+      "pattern": "fulltext",
+      "status": "not-measured",
+      "p50_ms": null,
+      "p95_ms": null,
+      "p99_ms": null,
+      "qps": null,
+      "errors": null,
+      "note": "ScyllaDB could not be started on the 4 GB Windows host (no Docker, insufficient WSL2 memory, cassandra-driver incompatible with Python 3.13). The loader and schema are included; the value is intentionally absent."
+    },
+    {
+      "db": "ClickHouse",
+      "pattern": "point",
+      "status": "ok",
+      "p50_ms": 32.02,
+      "p95_ms": 48.717,
+      "p99_ms": 125.092,
+      "mean_ms": 48.357,
+      "std_ms": 146.597,
+      "min_ms": 22.959,
+      "max_ms": 1712.328,
+      "qps": 20.68,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 9.6717,
+      "note": ""
+    },
+    {
+      "db": "ClickHouse",
+      "pattern": "range",
+      "status": "ok",
+      "p50_ms": 51.816,
+      "p95_ms": 77.813,
+      "p99_ms": 105.515,
+      "mean_ms": 55.203,
+      "std_ms": 11.796,
+      "min_ms": 39.54,
+      "max_ms": 129.753,
+      "qps": 18.11,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 11.041,
+      "note": ""
+    },
+    {
+      "db": "ClickHouse",
+      "pattern": "aggregation",
+      "status": "ok",
+      "p50_ms": 13.487,
+      "p95_ms": 19.426,
+      "p99_ms": 30.014,
+      "mean_ms": 19.535,
+      "std_ms": 84.86,
+      "min_ms": 8.436,
+      "max_ms": 1212.6,
+      "qps": 51.19,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 3.9073,
+      "note": ""
+    },
+    {
+      "db": "ClickHouse",
+      "pattern": "fulltext",
+      "status": "ok",
+      "p50_ms": 38.284,
+      "p95_ms": 76.542,
+      "p99_ms": 121.306,
+      "mean_ms": 45.431,
+      "std_ms": 18.144,
+      "min_ms": 29.136,
+      "max_ms": 131.064,
+      "qps": 22.01,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 9.0866,
+      "note": ""
+    },
+    {
+      "db": "OpenSearch",
+      "pattern": "point",
+      "status": "ok",
+      "p50_ms": 10.07,
+      "p95_ms": 18.755,
+      "p99_ms": 26.749,
+      "mean_ms": 11.003,
+      "std_ms": 3.779,
+      "min_ms": 6.423,
+      "max_ms": 30.38,
+      "qps": 90.87,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 2.2008,
+      "note": ""
+    },
+    {
+      "db": "OpenSearch",
+      "pattern": "range",
+      "status": "ok",
+      "p50_ms": 15.655,
+      "p95_ms": 35.388,
+      "p99_ms": 66.652,
+      "mean_ms": 18.228,
+      "std_ms": 11.243,
+      "min_ms": 7.057,
+      "max_ms": 106.491,
+      "qps": 54.85,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 3.646,
+      "note": ""
+    },
+    {
+      "db": "OpenSearch",
+      "pattern": "aggregation",
+      "status": "ok",
+      "p50_ms": 9.932,
+      "p95_ms": 14.73,
+      "p99_ms": 18.849,
+      "mean_ms": 10.629,
+      "std_ms": 2.727,
+      "min_ms": 7.552,
+      "max_ms": 29.727,
+      "qps": 94.06,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 2.1264,
+      "note": ""
+    },
+    {
+      "db": "OpenSearch",
+      "pattern": "fulltext",
+      "status": "ok",
+      "p50_ms": 6.485,
+      "p95_ms": 8.013,
+      "p99_ms": 9.32,
+      "mean_ms": 6.58,
+      "std_ms": 0.891,
+      "min_ms": 5.027,
+      "max_ms": 10.544,
+      "qps": 151.95,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 1.3162,
+      "note": ""
+    }
+  ],
+  "write_throughput": [
+    {
+      "db": "PostgreSQL",
+      "status": "ok",
+      "accounts": 10000,
+      "accounts_seconds": 0.157,
+      "accounts_rows_per_sec": 63725.3,
+      "transactions": 100000,
+      "transactions_seconds": 15.705,
+      "transactions_rows_per_sec": 6367.5,
+      "method": "COPY FROM STDIN (CSV)",
+      "wall_seconds": 19.286
+    },
+    {
+      "db": "Redis",
+      "status": "ok",
+      "accounts": 10000,
+      "accounts_seconds": 0.432,
+      "accounts_rows_per_sec": 23136.2,
+      "transactions": 100000,
+      "transactions_seconds": 18.558,
+      "transactions_rows_per_sec": 5388.4,
+      "redis_ops": 400000,
+      "redis_ops_per_sec": 21553.6,
+      "method": "pipeline: ZADD + ZREMRANGEBYRANK + HSET (last 50/account + global feed)",
+      "note": "Redis stores a serving projection, not all 10M rows; use --redis-limit.",
+      "wall_seconds": 21.158
+    },
+    {
+      "db": "ClickHouse",
+      "status": "ok",
+      "accounts": 10000,
+      "accounts_seconds": 2.265,
+      "accounts_rows_per_sec": 4415.5,
+      "transactions": 100000,
+      "transactions_seconds": 4.92,
+      "transactions_rows_per_sec": 20323.8,
+      "method": "HTTP INSERT ... FORMAT CSVWithNames",
+      "wall_seconds": 22.324
+    },
+    {
+      "db": "OpenSearch",
+      "status": "ok",
+      "accounts": 10000,
+      "accounts_seconds": 3.557,
+      "accounts_rows_per_sec": 2811.0,
+      "transactions": 100000,
+      "transactions_seconds": 25.502,
+      "transactions_rows_per_sec": 3921.3,
+      "method": "_bulk API with refresh_interval=-1",
+      "bulk_errors": {
+        "accounts": 0,
+        "transactions": 0
+      },
+      "wall_seconds": 34.247
+    },
+    {
+      "db": "ScyllaDB",
+      "status": "not-measured",
+      "accounts": null,
+      "transactions": null,
+      "accounts_rows_per_sec": null,
+      "transactions_rows_per_sec": null,
+      "method": "cassandra-driver loader included, server unavailable",
+      "note": "ScyllaDB could not be started on the 4 GB Windows host (no Docker, insufficient WSL2 memory, cassandra-driver incompatible with Python 3.13). The loader and schema are included; the value is intentionally absent."
+    }
+  ],
+  "summary": {
+    "point": {
+      "fastest_p50": {
+        "db": "Redis",
+        "p50_ms": 0.15
+      },
+      "fastest_p99": {
+        "db": "Redis",
+        "p99_ms": 0.265
+      },
+      "measured_stores": [
+        "PostgreSQL",
+        "Redis",
+        "ClickHouse",
+        "OpenSearch"
+      ],
+      "not_measured": [
+        "ScyllaDB"
+      ]
+    },
+    "range": {
+      "fastest_p50": {
+        "db": "Redis",
+        "p50_ms": 0.291
+      },
+      "fastest_p99": {
+        "db": "PostgreSQL",
+        "p99_ms": 0.618
+      },
+      "measured_stores": [
+        "PostgreSQL",
+        "Redis",
+        "ClickHouse",
+        "OpenSearch"
+      ],
+      "not_measured": [
+        "ScyllaDB"
+      ]
+    },
+    "aggregation": {
+      "fastest_p50": {
+        "db": "PostgreSQL",
+        "p50_ms": 4.607
+      },
+      "fastest_p99": {
+        "db": "PostgreSQL",
+        "p99_ms": 6.493
+      },
+      "measured_stores": [
+        "PostgreSQL",
+        "Redis",
+        "ClickHouse",
+        "OpenSearch"
+      ],
+      "not_measured": [
+        "ScyllaDB"
+      ]
+    },
+    "fulltext": {
+      "fastest_p50": {
+        "db": "PostgreSQL",
+        "p50_ms": 3.409
+      },
+      "fastest_p99": {
+        "db": "PostgreSQL",
+        "p99_ms": 5.692
+      },
+      "measured_stores": [
+        "PostgreSQL",
+        "Redis",
+        "ClickHouse",
+        "OpenSearch"
+      ],
+      "not_measured": [
+        "ScyllaDB"
+      ]
+    }
+  }
+}

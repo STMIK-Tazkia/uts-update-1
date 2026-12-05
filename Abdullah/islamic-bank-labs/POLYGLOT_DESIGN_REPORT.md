@@ -1,9 +1,10 @@
 # Polyglot Persistence Design for Digital Islamic Bank
 
-**Version**: 1.0  
-**Date**: December 2024  
+**Version**: 1.1  
+**Date**: 6 December 2026  
 **Author**: Abdullah  
-**Classification**: Architecture Decision Record
+**Classification**: Architecture Decision Record  
+**Measured validation**: `LAB_REPORT.md` (same repository)
 
 ---
 
@@ -17,43 +18,18 @@ This document defines the polyglot persistence architecture for a digital Islami
 
 ## 2. Architecture Overview
 
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                         SOURCE OF TRUTH (Immutable)                         │
-│  ┌──────────────────────────┐         ┌────────────────────────────────┐   │
-│  │      PostgreSQL 16       │         │           immudb               │   │
-│  │  • Core Ledger (ACID)    │         │  • Tamper-Proof Contracts      │   │
-│  │  • Accounts, Txns, KYC   │         │  • Merkle Tree Verification    │   │
-│  │  • Sharia Constraints    │         │  • Audit Trail (Regulatory)    │   │
-│  └───────────┬───────────────┘         └────────────────────────────────┘   │
-│              │ CDC (Debezium)                                                 │
-│              ▼                                                                 │
-│  ┌─────────────────────────────────────────────────────────────────────┐    │
-│  │                    Apache Kafka (Change Log)                        │    │
-│  │  islamicbank.core.transactions  •  islamicbank.core.accounts       │    │
-│  │  islamicbank.core.contracts  •  islamicbank.core.ledger_entries    │    │
-│  └────────────────────────────┬────────────────────────────────────────┘    │
-│                               │                                             │
-│        ┌──────────────────────┼──────────────────────┐                     │
-│        ▼                      ▼                      ▼                      │
-│ ┌─────────────┐      ┌───────────────┐      ┌───────────────┐              │
-│ │    Redis    │      │  ClickHouse   │      │  OpenSearch   │              │
-│ │  (Cache)    │      │   (OLAP)      │      │  (Search)     │              │
-│ │ • Balances  │      │ • Monthly P&L │      │ • Full-Text   │              │
-│ │ • Sessions  │      │ • Zakat Agg   │      │ • Fraud Detect│              │
-│ │ • Rate Limit│      │ • Reg Reports │      │ • Merchants   │              │
-│ └──────┬──────┘      └───────┬───────┘      └───────┬───────┘              │
-│        │                     │                      │                       │
-│        └─────────────────────┼──────────────────────┘                       │
-│                              ▼                                               │
-│                   ┌─────────────────────┐                                   │
-│                   │      ScyllaDB       │                                   │
-│                   │   (Transaction Feed)│                                   │
-│                   │ • Last 50 txns/acct │                                   │
-│                   │ • Mobile App Feed   │                                   │
-│                   └─────────────────────┘                                   │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+![Polyglot persistence architecture](reports/assets/architecture.png)
+
+*Figure 1 — Source-of-truth stores (PostgreSQL and immudb), the Debezium/Kafka change log, and the four rebuildable serving stores. Solid arrows are the write/CDC path; the dashed arrow is the contract-audit path.*
+
+The architecture separates two concerns that are often conflated:
+
+1. **Correctness and evidence.** PostgreSQL owns the ledger, accounts, contracts and Sharia constraints. immudb owns cryptographic evidence for contract versions, KYC document hashes and periodic ledger checkpoints. Neither is a cache; losing either is a data-loss event.
+2. **Query shape and scale.** Redis, ScyllaDB, ClickHouse and OpenSearch are projections. They may contain only a subset of the ledger (Redis keeps the hot 50 transactions per account), and every one of them can be rebuilt from PostgreSQL + Kafka without changing the source of truth.
+
+The pattern router in the API layer is deliberately explicit: a balance read does not accidentally hit OpenSearch, and a text search does not scan ClickHouse. The routing table is part of the API contract, not an afterthought in a generic repository layer.
+
+A second diagram in `LAB_REPORT.md` maps each access pattern to its primary and fallback store using the measured P99 values from the lab run.
 
 ---
 
@@ -130,6 +106,8 @@ history = client.history(key)  # All versions with timestamps
 | **Persistence** | AOF every 1s (non-critical, rebuildable) |
 | **Rebuild Source** | PostgreSQL `core.v_current_balances` + recent transactions |
 
+The lab measured Redis 5.0.14.1, the Windows port available on the test host; the production design targets Redis 7. The data structures and access paths in this section are unchanged between the two versions.
+
 **Key Structures:**
 ```
 # Current balance (updated via CDC on every transaction)
@@ -152,16 +130,18 @@ WHERE balance_after IS NOT NULL;
 
 ---
 
-### 4.2 ClickHouse 24.3 — OLAP Analytics & Regulatory Reporting
+### 4.2 ClickHouse 24.3 LTS — OLAP Analytics & Regulatory Reporting
 
 | Attribute | Specification |
 |-----------|---------------|
 | **Role** | Aggregations, time-series analytics, monthly/quarterly reports |
 | **Data Model** | Denormalized wide table, MergeTree, monthly partitions |
-| **Compression** | ~10x (columnar, dictionary encoding) |
+| **Compression** | Typically 5–10× depending on column cardinality (columnar + dictionary encoding) |
 | **Retention** | 7 years hot, 10 years cold (S3) |
-| **Materialized Views** | Pre-aggregated monthly P&L, zakat summaries, merchant analysis |
+| **Materialized Views** | Pre-aggregated monthly totals, zakat summaries, daily volume |
 | **Rebuild Source** | PostgreSQL via Debezium CDC → Kafka → ClickHouse Kafka Engine |
+
+The lab implementation was measured on a ClickHouse 26.12 dev build because that was the build available for WSL2; the schema below is the same schema used by `task2-5dbs/init-clickhouse.sql`, including `reference_txn_id` and `sharia_metadata`.
 
 **Schema:**
 ```sql
@@ -170,8 +150,9 @@ CREATE TABLE islamic_bank.transactions (
     amount Decimal(18,2), currency FixedString(3),
     txn_type String, description String,
     timestamp DateTime64(3), merchant String,
-    balance_after Decimal(18,2), contract_id String,
-    entry_type String, posting_date DateTime64(3)
+    balance_after Decimal(18,2), reference_txn_id String,
+    contract_id String, entry_type LowCardinality(String),
+    posting_date DateTime64(3), sharia_metadata String
 ) ENGINE = MergeTree()
 PARTITION BY toYYYYMM(timestamp)
 ORDER BY (account_id, timestamp);
@@ -179,32 +160,32 @@ ORDER BY (account_id, timestamp);
 
 **Materialized Views (Auto-maintained):**
 ```sql
--- Monthly P&L per account
-CREATE MATERIALIZED VIEW mv_monthly_pl_per_account
+-- Monthly totals used by the P3 benchmark query.
+CREATE MATERIALIZED VIEW islamic_bank.mv_monthly_totals
 ENGINE = SummingMergeTree()
 PARTITION BY toYYYYMM(month)
-ORDER BY (account_id, month)
-AS SELECT account_id, toStartOfMonth(timestamp) AS month,
-    sumIf(amount, entry_type='credit') AS credits,
-    sumIf(amount, entry_type='debit') AS debits,
-    count() AS txn_count
-FROM islamic_bank.transactions GROUP BY account_id, month;
+ORDER BY month
+AS SELECT toStartOfMonth(timestamp) AS month,
+    count() AS txn_count,
+    sum(amount) AS total_amount,
+    sumIf(amount, txn_type = 'zakat') AS zakat_amount
+FROM islamic_bank.transactions GROUP BY month;
 
--- Zakat aggregation for regulator
-CREATE MATERIALIZED VIEW mv_monthly_zakat
+-- Zakat aggregation by category for Sharia reporting.
+CREATE MATERIALIZED VIEW islamic_bank.mv_monthly_zakat
 ENGINE = SummingMergeTree()
 PARTITION BY toYYYYMM(month)
 ORDER BY (month, zakat_category)
 AS SELECT toStartOfMonth(timestamp) AS month,
     JSONExtractString(sharia_metadata, 'zakat_category') AS zakat_category,
-    SUM(amount) AS total, COUNT() AS count, uniq(account_id) AS accounts
-FROM islamic_bank.transactions WHERE txn_type='zakat'
+    sum(amount) AS total_amount, count() AS txn_count
+FROM islamic_bank.transactions WHERE txn_type = 'zakat'
 GROUP BY month, zakat_category;
 ```
 
 ---
 
-### 4.3 OpenSearch 2.11 — Full-Text Search & Fraud Detection
+### 4.3 OpenSearch 2.19 — Full-Text Search & Fraud Detection
 
 | Attribute | Specification |
 |-----------|---------------|
@@ -257,6 +238,8 @@ GROUP BY month, zakat_category;
 }
 ```
 
+<div class="page-break"></div>
+
 **Key Queries:**
 ```json
 // Pattern 4: Description contains "zakat"
@@ -295,22 +278,28 @@ GET transactions-*/_search
 
 **Schema:**
 ```cql
-CREATE KEYSPACE islamic_bank WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': 3};
+-- Production replication; the lab compose file uses SimpleStrategy RF=1.
+CREATE KEYSPACE islamic_bank
+WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': 3};
 
-CREATE TABLE islamic_bank.account_txns (
-    account_id text,
-    txn_time timestamp,
-    txn_id text,
-    amount decimal,
-    currency text,
-    txn_type text,
-    description text,
-    merchant text,
-    balance_after decimal,
-    entry_type text,
-    posting_date timestamp,
-    PRIMARY KEY (account_id, txn_time, txn_id)
-) WITH CLUSTERING ORDER BY (txn_time DESC)
+CREATE TABLE islamic_bank.transactions (
+    account_id       text,
+    timestamp        timestamp,
+    txn_id           text,
+    customer_id      text,
+    amount           decimal,
+    currency         text,
+    txn_type         text,
+    description      text,
+    merchant         text,
+    balance_after    decimal,
+    reference_txn_id text,
+    contract_id      text,
+    entry_type       text,
+    posting_date     timestamp,
+    sharia_metadata  text,
+    PRIMARY KEY ((account_id), timestamp, txn_id)
+) WITH CLUSTERING ORDER BY (timestamp DESC, txn_id ASC)
   AND compaction = {'class': 'TimeWindowCompactionStrategy'}
   AND default_time_to_live = 63072000;
 ```
@@ -318,23 +307,39 @@ CREATE TABLE islamic_bank.account_txns (
 **Access Pattern (Single Partition Read):**
 ```cql
 -- Last 50 transactions for mobile feed
-SELECT * FROM islamic_bank.account_txns 
+SELECT * FROM islamic_bank.transactions
 WHERE account_id = 'ACC000001' LIMIT 50;
 ```
+
+### 4.5 Measured validation (10k accounts / 100k transactions)
+
+The architecture is not only a paper design: the repository contains the loader, schemas and benchmark harness used to validate it. The table below is a compact view of the measured P99 latency (milliseconds) and bulk-load throughput; the full tables, P50/P95 values and limitations are in `LAB_REPORT.md`.
+
+| Pattern / metric | PostgreSQL | Redis | ClickHouse | OpenSearch | ScyllaDB |
+|------------------|-----------:|------:|-----------:|-----------:|---------:|
+| P1 balance P99 | 0.553 | **0.265** | 125.092 | 26.749 | not measured |
+| P2 last 50 P99 | **0.618** | 0.675 | 105.515 | 66.652 | not measured |
+| P3 monthly totals P99 | **6.493** | 93.628 | 30.014 | 18.849 | not measured |
+| P4 “zakat” P99 | **5.692** | 1,880.387 | 121.306 | 9.320 | not measured |
+| Bulk transactions/s | 6,367.5 | 5,388.4 | **20,323.8** | 3,921.3 | not measured |
+
+Three cautions belong next to this table:
+
+- The dataset is deliberately small. PostgreSQL wins P3 and P4 locally because 100k rows fit in memory; the ClickHouse materialized view and the OpenSearch inverted index are designed for the 10M+ row regime, where their access paths stay bounded.
+- ClickHouse ran in WSL2 and was queried over HTTP, so its latency includes a virtual network and JSON serialisation. It is not a like-for-like comparison with the native localhost protocols.
+- ScyllaDB could not be started on the 4 GB host. The cell is empty by design; the compose stack, schema, loader and CI workflow are included so the measurement can be repeated on a larger machine.
+
+The local winners are therefore **not** an instruction to replace the production choices blindly. They validate the access path and expose the cost of using the wrong shape; the routing in Figure 2 and the recommendations in `LAB_REPORT.md` are based on scale, durability and feature requirements as well as these numbers.
+
+![Read routing and measured P99 values](reports/assets/pattern-routing.png)
+
+*Figure 2 — Read routing with the measured P99 values. The solid route is the production primary; the dashed route is the fallback or the measured alternative. ScyllaDB is intentionally shown as “not measured on this host”.*
 
 ---
 
 ## 5. Change Data Capture (CDC) Pipeline
 
-```mermaid
-flowchart LR
-    PG[PostgreSQL<br/>WAL] --> DEBEZIUM[Debezium<br/>PostgreSQL Connector]
-    DEBEZIUM --> KAFKA[Kafka Topics]
-    KAFKA --> REDIS[Redis<br/>Cache Updater]
-    KAFKA --> CH[ClickHouse<br/>Kafka Engine]
-    KAFKA --> OS[OpenSearch<br/>Sink Connector]
-    KAFKA --> SCYLLA[ScyllaDB<br/>Sink Connector]
-```
+The CDC topology is the solid write path in Figure 1: PostgreSQL WAL → Debezium → Kafka → Redis / ClickHouse / OpenSearch / ScyllaDB. The important design rule is that consumers are idempotent and can replay a topic partition from offset 0; the rebuild scripts in `task4-polyglot/` assume this.
 
 ### 5.1 Debezium Source Connector Config
 ```json
@@ -359,7 +364,7 @@ flowchart LR
     "transforms.addMetadata.static.value": "postgresql-core",
     "transforms.route.type": "org.apache.kafka.connect.transforms.RegexRouter",
     "transforms.route.regex": "islamicbank\\.core\\.(.*)",
-    "transforms.route.replacement": "$1",
+    "transforms.route.replacement": "islamicbank.$1",
     "topic.prefix": "islamicbank",
     "topic.creation.default.partitions": 24,
     "snapshot.mode": "initial"
@@ -443,6 +448,8 @@ message TransactionPayload {
 | ScyllaDB | 20 min | 1 min | ✅ |
 | **Total (parallel)** | **~35 min** | **~3 min** | |
 
+These are **planning estimates** based on the 10M-row target and parallel loaders, not measurements from the 100k-row lab. The measured bulk-load rates in §4.5 provide the lower bound; a production rebuild also pays for Kafka replay, network transfer and index/compaction overhead.
+
 ### 7.3 Validation Checklist (Post-Rebuild)
 
 | Check | Redis | ClickHouse | OpenSearch | ScyllaDB |
@@ -514,6 +521,8 @@ SELECT 'transactions', count() FROM islamic_bank.transactions;
 
 ## 10. Cost Optimization (Monthly Estimate)
 
+The following figures are **indicative list-price estimates**, not quotes or measurements from this lab. They are included to show the relative cost shape of the architecture, not to be used as a budget.
+
 | Store | Configuration | Monthly Cost | Optimization |
 |-------|---------------|--------------|--------------|
 | PostgreSQL | 2-node HA (8 vCPU, 32GB) | $800 | Reserved instances, read replicas |
@@ -543,10 +552,15 @@ SELECT 'transactions', count() FROM islamic_bank.transactions;
 
 ```
 islamic-bank-labs/
+├── LAB_REPORT.md             # Deliverable 1 (Markdown + PDF)
+├── POLYGLOT_DESIGN_REPORT.md # Deliverable 2 (Markdown + PDF)
 ├── task1-hashchain/          # Hash chain + immudb demo
-├── task2-5dbs/               # 5 DBs + data generator
-├── task3-benchmark/          # Benchmark framework
-├── task4-polyglot/           # Architecture + rebuild scripts + schemas
+├── task2-5dbs/               # Five-store schemas, compose, data generator
+├── task3-benchmark/          # Loader, benchmark harness, raw result JSON
+├── task4-polyglot/           # Avro/Protobuf contracts + rebuild scripts
+├── reports/
+│   ├── assets/               # Architecture and pattern-routing diagrams
+│   └── render_reports.py     # Markdown -> HTML -> PDF build script
 ├── task5-notes/              # Kleppmann Ch 3/6 + DS P7 notes
 └── task6-midterm/            # Full pipeline (API, Grafana, k6)
     ├── api/                  # FastAPI with 4 patterns

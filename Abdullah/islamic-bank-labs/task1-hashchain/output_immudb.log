@@ -1,0 +1,89 @@
+======================================================================
+TASK 1: immudb Demo - verifiedSet, verifiedGet, history
+======================================================================
+
+[WAIT] Waiting for immudb to be ready...
+[OK] Connected to immudb database: contracts
+
+==================================================
+STORING CONTRACT VERSIONS
+==================================================
+­ƒôØ verifiedSet: akad:1 = {
+  "contract_id": "akad:1",
+  "version": 1,
+  "ty...
+   TxID: 1, Index: 1, Verified: True
+­ƒôØ verifiedSet: akad:1 = {
+  "contract_id": "akad:1",
+  "version": 2,
+  "ty...
+   TxID: 2, Index: 2, Verified: True
+­ƒôØ verifiedSet: akad:2 = {
+  "contract_id": "akad:2",
+  "version": 1,
+  "ty...
+   TxID: 3, Index: 3, Verified: True
+
+==================================================
+VERIFYING CURRENT STATE
+==================================================
+­ƒôû verifiedGet: akad:1
+   Value: {
+  "contract_id": "akad:1",
+  "version": 2,
+  "ty...
+   Index: 2, Verified: True
+­ƒôû verifiedGet: akad:2
+   Value: {
+  "contract_id": "akad:2",
+  "version": 1,
+  "ty...
+   Index: 3, Verified: True
+
+==================================================
+FULL HISTORY (Tamper-Proof Audit Trail)
+==================================================
+­ƒô£ History for akad:1: 2 versions
+   v1: index=1, tx=1, time=N/A
+        {
+  "contract_id": "akad:1",
+  "version": 1,
+  "type": "mudh...
+   v2: index=2, tx=2, time=N/A
+        {
+  "contract_id": "akad:1",
+  "version": 2,
+  "type": "mudh...
+­ƒô£ History for akad:2: 1 versions
+   v1: index=3, tx=3, time=N/A
+        {
+  "contract_id": "akad:2",
+  "version": 1,
+  "type": "mush...
+
+==================================================
+SAFE GET (Inclusion Proof)
+==================================================
+[SAFE] safeGet: akad:1
+   Value: {
+  "contract_id": "akad:1",
+  "version": 2,
+  "ty...
+   Inclusion proof: True
+
+==================================================
+CURRENT MERKLE ROOT
+==================================================
+   Root: 72f7d58a18b1025d5d5e6bc02d283c2ac2103ba733f298d1431efcec67ce0fdd
+   Index: 3
+
+======================================================================
+[OK] DEMO COMPLETE - All operations cryptographically verified!
+======================================================================
+
+Key properties demonstrated:
+  ÔÇó verifiedSet: Append-only with Merkle proof
+  ÔÇó verifiedGet: Cryptographic verification of current value
+  ÔÇó history: Complete immutable audit trail (all versions)
+  ÔÇó safeGet: Inclusion proof in current Merkle tree
+  ÔÇó Tampering any historical value breaks verification

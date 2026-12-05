@@ -1,0 +1,1402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Islamic Digital Bank — Polyglot Persistence Lab Report</title>
+<style>
+
+@page {
+  size: A4;
+  margin: 17mm 15mm 17mm 15mm;
+}
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body {
+  margin: 0;
+  color: #1d2b33;
+  font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  font-size: 10.2pt;
+  line-height: 1.52;
+}
+.cover {
+  height: 260mm;
+  margin: 0;
+  padding: 30mm 24mm 24mm 24mm;
+  background: #0e3434;
+  color: #f7f4ea;
+  page-break-after: always;
+  position: relative;
+  overflow: hidden;
+}
+.cover:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 85% 12%, rgba(201,162,39,0.22), transparent 32%),
+    radial-gradient(circle at 10% 90%, rgba(43,108,176,0.20), transparent 36%);
+}
+.cover:after {
+  content: "";
+  position: absolute;
+  left: 24mm;
+  right: 24mm;
+  bottom: 22mm;
+  height: 2px;
+  background: linear-gradient(90deg, #c9a227, rgba(201,162,39,0.05));
+}
+.cover > * { position: relative; z-index: 1; }
+.cover .eyebrow {
+  font-size: 9pt;
+  letter-spacing: 2.2px;
+  font-weight: 700;
+  color: #d9bb58;
+  text-transform: uppercase;
+}
+.cover h1 {
+  margin: 16mm 0 4mm 0;
+  font-size: 34pt;
+  line-height: 1.08;
+  letter-spacing: -0.5px;
+  color: #ffffff;
+  max-width: 145mm;
+}
+.cover .subtitle {
+  margin: 0 0 18mm 0;
+  font-size: 14pt;
+  line-height: 1.35;
+  color: #d7e2df;
+  max-width: 140mm;
+}
+.cover .meta {
+  border-top: 1px solid rgba(255,255,255,0.22);
+  padding-top: 7mm;
+  display: grid;
+  grid-template-columns: 34mm 1fr;
+  row-gap: 3.2mm;
+  font-size: 9.5pt;
+}
+.cover .meta dt { color: #9fb7b1; font-weight: 600; }
+.cover .meta dd { margin: 0; color: #ffffff; }
+.cover .stats {
+  margin-top: 16mm;
+  display: flex;
+  gap: 10mm;
+}
+.cover .stat {
+  flex: 1;
+  padding: 5mm 5mm 4mm 5mm;
+  border: 1px solid rgba(255,255,255,0.20);
+  border-top: 2px solid #c9a227;
+  background: rgba(255,255,255,0.04);
+}
+.cover .stat strong {
+  display: block;
+  font-size: 20pt;
+  line-height: 1.1;
+  color: #ffffff;
+}
+.cover .stat span {
+  display: block;
+  margin-top: 1.5mm;
+  font-size: 8.5pt;
+  color: #b9cdc7;
+}
+.cover .footnote {
+  position: absolute;
+  left: 24mm;
+  right: 24mm;
+  bottom: 13mm;
+  font-size: 8pt;
+  color: #9fb7b1;
+  z-index: 1;
+}
+.report { max-width: 100%; }
+.page-break { page-break-before: always; height: 0; margin: 0; padding: 0; }
+h1, h2, h3, h4 {
+  color: #103b3b;
+  line-height: 1.22;
+  page-break-after: avoid;
+}
+h1 {
+  font-size: 21pt;
+  margin: 0 0 5mm 0;
+  padding-bottom: 3mm;
+  border-bottom: 2px solid #c9a227;
+}
+h2 {
+  font-size: 15pt;
+  margin: 9mm 0 3.5mm 0;
+}
+h3 {
+  font-size: 11.8pt;
+  margin: 6mm 0 2.5mm 0;
+}
+h4 { font-size: 10.6pt; margin: 4mm 0 2mm 0; }
+p { margin: 0 0 2.7mm 0; text-align: justify; }
+ul, ol { margin: 0 0 3mm 0; padding-left: 6mm; }
+li { margin-bottom: 1.1mm; }
+a { color: #1f5f8b; text-decoration: none; }
+strong { color: #102f2f; }
+hr {
+  border: 0;
+  border-top: 1px solid #d9d3c5;
+  margin: 5mm 0;
+}
+blockquote {
+  margin: 4mm 0;
+  padding: 3.5mm 5mm;
+  border-left: 3px solid #c9a227;
+  background: #faf7ee;
+  color: #3f4b4b;
+}
+blockquote p:last-child { margin-bottom: 0; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 3mm 0 5mm 0;
+  font-size: 8.4pt;
+  line-height: 1.34;
+  page-break-inside: auto;
+}
+thead { display: table-header-group; }
+tr { page-break-inside: avoid; }
+th {
+  background: #103b3b;
+  color: #ffffff;
+  text-align: left;
+  font-weight: 600;
+  padding: 2.2mm 2mm;
+  border: 1px solid #103b3b;
+  vertical-align: bottom;
+}
+td {
+  padding: 1.9mm 2mm;
+  border: 1px solid #d9d3c5;
+  vertical-align: top;
+}
+tbody tr:nth-child(even) td { background: #faf8f1; }
+td code, th code { font-size: 7.8pt; }
+code {
+  font-family: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  font-size: 8.6pt;
+  background: #f2efe6;
+  padding: 0.2mm 1mm;
+  border-radius: 1.2mm;
+  word-break: break-word;
+}
+pre {
+  margin: 3mm 0 4mm 0;
+  padding: 3.2mm 4mm;
+  background: #f6f3ea;
+  border: 1px solid #e2dccd;
+  border-left: 3px solid #0f5c5c;
+  border-radius: 1.5mm;
+  font-size: 7.9pt;
+  line-height: 1.38;
+  white-space: pre-wrap;
+  word-break: break-word;
+  page-break-inside: avoid;
+}
+pre code {
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+  border-radius: 0;
+}
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 4mm auto 2mm auto;
+}
+p > em:only-child {
+  display: block;
+  text-align: center;
+  color: #5d6b6b;
+  font-size: 8.8pt;
+  margin-bottom: 4mm;
+}
+.toc, .toc ul { list-style: none; padding-left: 0; }
+.toc ul ul { padding-left: 5mm; }
+.toc a { color: #1f5f8b; }
+.toc > ul > li { margin-top: 1.6mm; font-weight: 600; }
+.toc ul ul li { font-weight: 400; margin-top: 0.8mm; }
+
+pre { line-height: 125%; }
+td.linenos .normal { color: #666666; background-color: transparent; padding-left: 5px; padding-right: 5px; }
+span.linenos { color: #666666; background-color: transparent; padding-left: 5px; padding-right: 5px; }
+td.linenos .special { color: #000000; background-color: #ffffc0; padding-left: 5px; padding-right: 5px; }
+span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 5px; padding-right: 5px; }
+.highlight .hll { background-color: #ffffcc }
+.highlight { background: #f0f0f0; }
+.highlight .c { color: #60A0B0; font-style: italic } /* Comment */
+.highlight .err { border: 1px solid #F00 } /* Error */
+.highlight .k { color: #007020; font-weight: bold } /* Keyword */
+.highlight .o { color: #666 } /* Operator */
+.highlight .ch { color: #60A0B0; font-style: italic } /* Comment.Hashbang */
+.highlight .cm { color: #60A0B0; font-style: italic } /* Comment.Multiline */
+.highlight .cp { color: #007020 } /* Comment.Preproc */
+.highlight .cpf { color: #60A0B0; font-style: italic } /* Comment.PreprocFile */
+.highlight .c1 { color: #60A0B0; font-style: italic } /* Comment.Single */
+.highlight .cs { color: #60A0B0; background-color: #FFF0F0 } /* Comment.Special */
+.highlight .gd { color: #A00000 } /* Generic.Deleted */
+.highlight .ge { font-style: italic } /* Generic.Emph */
+.highlight .ges { font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+.highlight .gr { color: #F00 } /* Generic.Error */
+.highlight .gh { color: #000080; font-weight: bold } /* Generic.Heading */
+.highlight .gi { color: #00A000 } /* Generic.Inserted */
+.highlight .go { color: #888 } /* Generic.Output */
+.highlight .gp { color: #C65D09; font-weight: bold } /* Generic.Prompt */
+.highlight .gs { font-weight: bold } /* Generic.Strong */
+.highlight .gu { color: #800080; font-weight: bold } /* Generic.Subheading */
+.highlight .gt { color: #04D } /* Generic.Traceback */
+.highlight .kc { color: #007020; font-weight: bold } /* Keyword.Constant */
+.highlight .kd { color: #007020; font-weight: bold } /* Keyword.Declaration */
+.highlight .kn { color: #007020; font-weight: bold } /* Keyword.Namespace */
+.highlight .kp { color: #007020 } /* Keyword.Pseudo */
+.highlight .kr { color: #007020; font-weight: bold } /* Keyword.Reserved */
+.highlight .kt { color: #902000 } /* Keyword.Type */
+.highlight .m { color: #40A070 } /* Literal.Number */
+.highlight .s { color: #4070A0 } /* Literal.String */
+.highlight .na { color: #4070A0 } /* Name.Attribute */
+.highlight .nb { color: #007020 } /* Name.Builtin */
+.highlight .nc { color: #0E84B5; font-weight: bold } /* Name.Class */
+.highlight .no { color: #60ADD5 } /* Name.Constant */
+.highlight .nd { color: #555; font-weight: bold } /* Name.Decorator */
+.highlight .ni { color: #D55537; font-weight: bold } /* Name.Entity */
+.highlight .ne { color: #007020 } /* Name.Exception */
+.highlight .nf { color: #06287E } /* Name.Function */
+.highlight .nl { color: #002070; font-weight: bold } /* Name.Label */
+.highlight .nn { color: #0E84B5; font-weight: bold } /* Name.Namespace */
+.highlight .nt { color: #062873; font-weight: bold } /* Name.Tag */
+.highlight .nv { color: #BB60D5 } /* Name.Variable */
+.highlight .ow { color: #007020; font-weight: bold } /* Operator.Word */
+.highlight .w { color: #BBB } /* Text.Whitespace */
+.highlight .mb { color: #40A070 } /* Literal.Number.Bin */
+.highlight .mf { color: #40A070 } /* Literal.Number.Float */
+.highlight .mh { color: #40A070 } /* Literal.Number.Hex */
+.highlight .mi { color: #40A070 } /* Literal.Number.Integer */
+.highlight .mo { color: #40A070 } /* Literal.Number.Oct */
+.highlight .sa { color: #4070A0 } /* Literal.String.Affix */
+.highlight .sb { color: #4070A0 } /* Literal.String.Backtick */
+.highlight .sc { color: #4070A0 } /* Literal.String.Char */
+.highlight .dl { color: #4070A0 } /* Literal.String.Delimiter */
+.highlight .sd { color: #4070A0; font-style: italic } /* Literal.String.Doc */
+.highlight .s2 { color: #4070A0 } /* Literal.String.Double */
+.highlight .se { color: #4070A0; font-weight: bold } /* Literal.String.Escape */
+.highlight .sh { color: #4070A0 } /* Literal.String.Heredoc */
+.highlight .si { color: #70A0D0; font-style: italic } /* Literal.String.Interpol */
+.highlight .sx { color: #C65D09 } /* Literal.String.Other */
+.highlight .sr { color: #235388 } /* Literal.String.Regex */
+.highlight .s1 { color: #4070A0 } /* Literal.String.Single */
+.highlight .ss { color: #517918 } /* Literal.String.Symbol */
+.highlight .bp { color: #007020 } /* Name.Builtin.Pseudo */
+.highlight .fm { color: #06287E } /* Name.Function.Magic */
+.highlight .vc { color: #BB60D5 } /* Name.Variable.Class */
+.highlight .vg { color: #BB60D5 } /* Name.Variable.Global */
+.highlight .vi { color: #BB60D5 } /* Name.Variable.Instance */
+.highlight .vm { color: #BB60D5 } /* Name.Variable.Magic */
+.highlight .il { color: #40A070 } /* Literal.Number.Integer.Long */
+</style>
+</head>
+<body>
+<section class="cover">
+  <div class="eyebrow">UTS · POLYGLOT PERSISTENCE LAB</div>
+  <h1>Islamic Digital Bank — Polyglot Persistence Lab Report</h1>
+  <p class="subtitle">Five stores, four access patterns, and an honest account of what was measured</p>
+  <dl class="meta">
+    <dt>Course</dt><dd>Distributed Systems / Database Systems</dd>
+<dt>Student</dt><dd>Abdullah</dd>
+<dt>Report date</dt><dd>6 December 2026</dd>
+<dt>Dataset</dt><dd>10,000 accounts · 100,000 transactions</dd>
+<dt>Repository</dt><dd>STMIK-Tazkia/uts-update-1</dd>
+  </dl>
+  <div class="stats">
+    <div class="stat"><strong>4</strong><span>access patterns</span></div><div class="stat"><strong>4</strong><span>stores actually measured</span></div><div class="stat"><strong>100k</strong><span>transactions in the dataset</span></div>
+  </div>
+  <div class="footnote">Prepared for the UTS polyglot-persistence assignment · diagrams and measured results included.</div>
+</section>
+<main class="report">
+<h2>Abstract</h2>
+<p>This report evaluates five storage systems against four access patterns from a digital Islamic bank: point lookup of the latest balance, the last 50 transactions per account, monthly transaction aggregation, and full-text search for descriptions containing “zakat”. PostgreSQL, Redis, OpenSearch and ClickHouse were actually loaded and measured on the available 4 GB Windows host. ScyllaDB could not be started on this host and is therefore reported as <strong>not measured</strong>, not as an invented benchmark result; its role is justified architecturally and the compose/CI files needed to measure it on a larger host are included.</p>
+<p>The measured results confirm the central polyglot claim: no single store wins every pattern. Redis is the fastest measured point lookup (P99 0.265 ms, 6,424 QPS), PostgreSQL is a strong all-round fallback, ClickHouse provides the production-shaped path for pre-aggregated analytics, and OpenSearch provides the only linguistically analysed inverted index. At the deliberately small 100k-row scale, PostgreSQL is actually faster than ClickHouse for aggregation and faster than OpenSearch for a literal “zakat” lookup; those results are reported honestly and explained by data size, client protocol and local deployment overhead.</p>
+<hr />
+<h2>Table of Contents</h2>
+<ol>
+<li><a href="#1-scope-and-deliverables">Scope and Deliverables</a></li>
+<li><a href="#2-test-environment-and-dataset">Test Environment and Dataset</a></li>
+<li><a href="#3-benchmark-methodology">Benchmark Methodology</a></li>
+<li><a href="#4-results">Results</a></li>
+<li><a href="#5-access-pattern-rationale">Access Pattern Rationale</a></li>
+<li><a href="#6-mini-lab-sha-256-hash-chain-and-immudb">Mini-Lab: SHA-256 Hash Chain and immudb</a></li>
+<li><a href="#7-threats-to-validity">Threats to Validity</a></li>
+<li><a href="#8-conclusion">Conclusion</a></li>
+<li><a href="#9-reproducibility">Reproducibility</a></li>
+<li><a href="#10-appendix-file-map">Appendix: File Map</a></li>
+</ol>
+<hr />
+<h2>1. Scope and Deliverables</h2>
+<p>The lab has three deliverables:</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Deliverable</th>
+<th>Location</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Lab report with P50/P95/P99 tables, write throughput, four pattern rationales, and mini-lab output</td>
+<td><code>LAB_REPORT.md</code>, <code>LAB_REPORT.pdf</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>Polyglot persistence design document with diagrams</td>
+<td><code>POLYGLOT_DESIGN_REPORT.md</code>, <code>POLYGLOT_DESIGN_REPORT.pdf</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td>Measurement code, schemas and five-store compose stack</td>
+<td><code>task1-hashchain/</code>, <code>task2-5dbs/</code>, <code>task3-benchmark/</code>, <code>islamic-bank-labs.zip</code></td>
+</tr>
+</tbody>
+</table>
+<p>The four access patterns are:</p>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Pattern</th>
+<th>Representative query</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P1</td>
+<td>Point lookup of balance</td>
+<td>latest <code>balance_after</code> for one <code>account_id</code></td>
+</tr>
+<tr>
+<td>P2</td>
+<td>Last 50 transactions</td>
+<td>50 most recent rows for one <code>account_id</code>, newest first</td>
+</tr>
+<tr>
+<td>P3</td>
+<td>Monthly aggregation</td>
+<td><code>COUNT(*)</code>, <code>SUM(amount)</code>, zakat subtotal for one month</td>
+</tr>
+<tr>
+<td>P4</td>
+<td>Full-text search</td>
+<td>descriptions containing the term “zakat”</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>2. Test Environment and Dataset</h2>
+<h3>2.1 Hardware and software</h3>
+<p>The measurements were taken on a single low-power host, not on a production cluster. Absolute latency therefore includes client startup, Python overhead, a local loopback connection, and — for ClickHouse — a WSL2 virtual network hop.</p>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Specification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Host</td>
+<td>Intel N100, 4 cores / 4 threads, 3.75 GB usable RAM</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>128 GB eMMC-class SSD, limited free space during the run</td>
+</tr>
+<tr>
+<td>OS</td>
+<td>Windows 11 Home Single Language (10.0.26300)</td>
+</tr>
+<tr>
+<td>Client runtime</td>
+<td>Python 3.13.14</td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td>16.6, native Windows build, <code>localhost:5432</code></td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>5.0.14.1 Windows port, <code>localhost:6379</code></td>
+</tr>
+<tr>
+<td>OpenSearch</td>
+<td>2.19.1, single node, no security plugin, 1 shard / 0 replicas</td>
+</tr>
+<tr>
+<td>ClickHouse</td>
+<td>26.12.1 dev build inside WSL2 Ubuntu, HTTP interface <code>localhost:8123</code> (compose pins 24.3 LTS for reproducibility)</td>
+</tr>
+<tr>
+<td>ScyllaDB</td>
+<td><strong>not run</strong> — see §7.1</td>
+</tr>
+<tr>
+<td>PDF rendering</td>
+<td>Google Chrome 158 headless (HTML → PDF)</td>
+</tr>
+</tbody>
+</table>
+<p>OpenSearch was given a 512 MB heap and its disk watermarks were disabled because the host had very little free disk. This is an environment workaround, not a production recommendation. ClickHouse was limited to a small server memory budget and two query threads inside a 1.7 GB WSL2 VM.</p>
+<h3>2.2 Dataset</h3>
+<p>The dataset was generated by <code>task2-5dbs/generate_data.py</code> using a deterministic seed. It is intentionally smaller than the 10 million-row target so that it can be loaded and queried on this host; it is large enough to exercise index paths, partitioning, materialized views and the query planner.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Accounts</td>
+<td>10,000 (<code>ACC000001</code> … <code>ACC010000</code>)</td>
+</tr>
+<tr>
+<td>Transactions</td>
+<td>100,000 (<code>TXN0000000001</code> … <code>TXN0000100000</code>)</td>
+</tr>
+<tr>
+<td>Date range</td>
+<td>2024-01-01 … 2024-12-31</td>
+</tr>
+<tr>
+<td>Transaction types</td>
+<td>deposit, withdrawal, transfer, payment, zakat, profit_share, fee</td>
+</tr>
+<tr>
+<td>Currencies</td>
+<td>IDR (predominant), USD, SAR</td>
+</tr>
+<tr>
+<td>Generator seed</td>
+<td>42</td>
+</tr>
+<tr>
+<td>Accounts SHA-256</td>
+<td><code>63605a519ba9e27e27f136de5365bfed813fd2f6c983303b172ef98fe8f3066b</code></td>
+</tr>
+<tr>
+<td>Transactions SHA-256</td>
+<td><code>bbd0d672ad1e7c7ebdf27f0327a24881776759dbf6c2277922edeea827ead1ad</code></td>
+</tr>
+</tbody>
+</table>
+<p>The checksums and byte counts are recorded in <code>task2-5dbs/generated_data/manifest.json</code>. The workload is deliberately read-heavy: the lab measures query latency separately from bulk-load throughput, because mixing the two would hide the behaviour of the indexes and projections.</p>
+<h3>2.3 Load methods</h3>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Bulk-load method</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td><code>COPY ... FROM STDIN</code> with CSV</td>
+<td>one transaction per batch, indexes maintained during load</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>pipelined <code>HSET</code> + <code>ZADD</code> + <code>ZREMRANGEBYRANK</code></td>
+<td>stores a serving projection: balance hash, last-50 sorted set per account, global feed</td>
+</tr>
+<tr>
+<td>OpenSearch</td>
+<td><code>_bulk</code> API, <code>refresh_interval=-1</code></td>
+<td>one index for transactions, one for accounts; zero bulk errors</td>
+</tr>
+<tr>
+<td>ClickHouse</td>
+<td>HTTP <code>INSERT ... FORMAT CSVWithNames</code></td>
+<td>MergeTree tables and materialized views active during load</td>
+</tr>
+<tr>
+<td>ScyllaDB</td>
+<td>loader implemented with <code>cassandra-driver</code></td>
+<td>not executed; server unavailable on this host</td>
+</tr>
+</tbody>
+</table>
+<p>Write throughput is reported in §4.5. It is a bulk-load measurement, not an OLTP transactions-per-second claim.</p>
+<hr />
+<h2>3. Benchmark Methodology</h2>
+<h3>3.1 Read protocol</h3>
+<p>Each database adapter executes the same logical query for a pattern, using its native access path:</p>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>PostgreSQL</th>
+<th>Redis</th>
+<th>OpenSearch</th>
+<th>ClickHouse</th>
+<th>ScyllaDB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P1 point</td>
+<td>index + <code>LIMIT 1</code></td>
+<td><code>HGET</code> balance hash</td>
+<td>term query + sort, size 1</td>
+<td>primary-key lookup, <code>LIMIT 1</code></td>
+<td>partition slice, <code>LIMIT 1</code></td>
+</tr>
+<tr>
+<td>P2 range</td>
+<td>composite index, <code>LIMIT 50</code></td>
+<td><code>ZREVRANGE</code> on per-account set</td>
+<td>term query + sort, size 50</td>
+<td><code>WHERE account_id</code>, <code>LIMIT 50</code></td>
+<td><code>WHERE account_id</code>, <code>LIMIT 50</code></td>
+</tr>
+<tr>
+<td>P3 aggregation</td>
+<td>runtime <code>COUNT</code>/<code>SUM</code>/<code>FILTER</code></td>
+<td><code>ZRANGEBYSCORE</code>, JSON aggregation</td>
+<td>date range + sum/filter aggs</td>
+<td>monthly MV, one row/month</td>
+<td>not native; full scan fallback</td>
+</tr>
+<tr>
+<td>P4 full-text</td>
+<td>GIN + <code>plainto_tsquery('simple')</code></td>
+<td><code>ZSCAN</code> + substring match</td>
+<td><code>match</code> with Indonesian analyzer</td>
+<td><code>ILIKE '%zakat%'</code> column scan</td>
+<td>unsupported natively</td>
+</tr>
+</tbody>
+</table>
+<p>The benchmark runner uses <strong>50 warmup iterations</strong> and <strong>200 measured iterations</strong> per store/pattern. The two O(N) Redis fallbacks (aggregation and full-text) use <strong>5 measured iterations</strong> because each call takes tens of milliseconds to seconds; this is recorded in the result JSON and in the tables. Percentiles are nearest-rank percentiles (<code>P50</code>, <code>P95</code>, <code>P99</code>) computed from the same successful samples for every store. QPS is <code>successful queries / total measured wall time</code> for sequential execution. No client-side artificial delay was added.</p>
+<p>The sample of account IDs is 200 IDs drawn without replacement from the 10,000 accounts with a fixed seed, so every store sees the same IDs. The aggregation month is <code>2024-01-01</code> (January 2024). The text query is exactly <code>zakat</code>.</p>
+<h3>3.2 What is compared</h3>
+<p>The primary comparison is <strong>architectural fit at a fixed, small dataset scale</strong>. The numbers show which access path each engine can serve without a full scan or an expensive document/columnar detour. They are not production capacity numbers: the host has four cores, the client and server share the same machine, and three of the four measured stores are single-node installations.</p>
+<h3>3.3 Result files</h3>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>task3-benchmark/results/benchmark_3stores.json</code></td>
+<td>PostgreSQL, Redis, OpenSearch: 4 patterns, 50 warmup / 200 runs (heavy 5)</td>
+</tr>
+<tr>
+<td><code>task3-benchmark/results/benchmark_clickhouse.json</code></td>
+<td>ClickHouse: 4 patterns, 50 warmup / 200 runs</td>
+</tr>
+<tr>
+<td><code>task3-benchmark/results/write_pg.json</code></td>
+<td>PostgreSQL bulk-load throughput</td>
+</tr>
+<tr>
+<td><code>task3-benchmark/results/write_redis.json</code></td>
+<td>Redis projection throughput</td>
+</tr>
+<tr>
+<td><code>task3-benchmark/results/write_opensearch.json</code></td>
+<td>OpenSearch bulk throughput</td>
+</tr>
+<tr>
+<td><code>task3-benchmark/results/write_clickhouse.json</code></td>
+<td>ClickHouse CSV/HTTP throughput</td>
+</tr>
+<tr>
+<td><code>task3-benchmark/results/benchmark_final.json</code></td>
+<td>merged read/write result set with summary (derived by <code>merge_results.py</code>)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>4. Results</h2>
+<blockquote>
+<p><strong>Reading the tables.</strong> P50/P95/P99 are milliseconds. QPS is queries per second for this sequential, single-client harness. “not measured” means the server could not be run on this host; it does <strong>not</strong> mean the database is incapable of the pattern. Heavy rows use five samples, so their P95 and P99 are effectively order statistics and should be treated as indicative.</p>
+</blockquote>
+<h3>4.1 P1 — Balance per account (point lookup)</h3>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th style="text-align: right;">P50 (ms)</th>
+<th style="text-align: right;">P95 (ms)</th>
+<th style="text-align: right;">P99 (ms)</th>
+<th style="text-align: right;">QPS</th>
+<th style="text-align: right;">Errors</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Redis</strong></td>
+<td style="text-align: right;"><strong>0.150</strong></td>
+<td style="text-align: right;"><strong>0.237</strong></td>
+<td style="text-align: right;"><strong>0.265</strong></td>
+<td style="text-align: right;"><strong>6,423.8</strong></td>
+<td style="text-align: right;">0</td>
+<td>measured — fastest</td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td style="text-align: right;">0.369</td>
+<td style="text-align: right;">0.516</td>
+<td style="text-align: right;">0.553</td>
+<td style="text-align: right;">2,533.5</td>
+<td style="text-align: right;">0</td>
+<td>measured — fallback</td>
+</tr>
+<tr>
+<td>OpenSearch</td>
+<td style="text-align: right;">10.070</td>
+<td style="text-align: right;">18.755</td>
+<td style="text-align: right;">26.749</td>
+<td style="text-align: right;">90.9</td>
+<td style="text-align: right;">0</td>
+<td>measured</td>
+</tr>
+<tr>
+<td>ClickHouse</td>
+<td style="text-align: right;">32.020</td>
+<td style="text-align: right;">48.717</td>
+<td style="text-align: right;">125.092</td>
+<td style="text-align: right;">20.7</td>
+<td style="text-align: right;">0</td>
+<td>measured (HTTP/WSL2)</td>
+</tr>
+<tr>
+<td>ScyllaDB</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td>not measured</td>
+</tr>
+</tbody>
+</table>
+<p>Redis returned the latest balance roughly <strong>2.1× faster at P99</strong> than PostgreSQL and <strong>101× faster</strong> than OpenSearch. The gap is not a tuning artifact: a Redis hash read is one key lookup, while the other engines must find and sort transaction rows or documents. ClickHouse's result is inflated by the WSL2 + HTTP round trip and one 1.7 s outlier; its P50 (32 ms) is still an order of magnitude above the in-process stores for a single-row read.</p>
+<h3>4.2 P2 — Last 50 transactions per account (range scan)</h3>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th style="text-align: right;">P50 (ms)</th>
+<th style="text-align: right;">P95 (ms)</th>
+<th style="text-align: right;">P99 (ms)</th>
+<th style="text-align: right;">QPS</th>
+<th style="text-align: right;">Errors</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Redis</strong></td>
+<td style="text-align: right;"><strong>0.291</strong></td>
+<td style="text-align: right;">0.612</td>
+<td style="text-align: right;">0.675</td>
+<td style="text-align: right;"><strong>2,950.0</strong></td>
+<td style="text-align: right;">0</td>
+<td>measured — fastest P50</td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td style="text-align: right;">0.382</td>
+<td style="text-align: right;">0.538</td>
+<td style="text-align: right;"><strong>0.618</strong></td>
+<td style="text-align: right;">2,583.0</td>
+<td style="text-align: right;">0</td>
+<td>measured — fastest P99</td>
+</tr>
+<tr>
+<td>OpenSearch</td>
+<td style="text-align: right;">15.655</td>
+<td style="text-align: right;">35.388</td>
+<td style="text-align: right;">66.652</td>
+<td style="text-align: right;">54.9</td>
+<td style="text-align: right;">0</td>
+<td>measured</td>
+</tr>
+<tr>
+<td>ClickHouse</td>
+<td style="text-align: right;">51.816</td>
+<td style="text-align: right;">77.813</td>
+<td style="text-align: right;">105.515</td>
+<td style="text-align: right;">18.1</td>
+<td style="text-align: right;">0</td>
+<td>measured (HTTP/WSL2)</td>
+</tr>
+<tr>
+<td>ScyllaDB</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td>not measured</td>
+</tr>
+</tbody>
+</table>
+<p>At only 100k rows, the composite PostgreSQL index and the Redis sorted-set projection are effectively tied: Redis is faster at P50, PostgreSQL is marginally faster at P99. Both return 50 rows without scanning the whole table. ScyllaDB's partition-by-account design is the production answer for this pattern at much larger scale, but that claim cannot be converted into a measured row here. OpenSearch and ClickHouse are roughly 108× and 171× slower at P99 than the PostgreSQL result because they perform document/columnar work that this access pattern does not need.</p>
+<div class="page-break"></div>
+
+<h3>4.3 P3 — Monthly transaction totals (aggregation)</h3>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th style="text-align: right;">P50 (ms)</th>
+<th style="text-align: right;">P95 (ms)</th>
+<th style="text-align: right;">P99 (ms)</th>
+<th style="text-align: right;">QPS</th>
+<th style="text-align: right;">Errors</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>PostgreSQL</strong></td>
+<td style="text-align: right;"><strong>4.607</strong></td>
+<td style="text-align: right;"><strong>5.970</strong></td>
+<td style="text-align: right;"><strong>6.493</strong></td>
+<td style="text-align: right;"><strong>209.8</strong></td>
+<td style="text-align: right;">0</td>
+<td>measured — fastest at 100k</td>
+</tr>
+<tr>
+<td>OpenSearch</td>
+<td style="text-align: right;">9.932</td>
+<td style="text-align: right;">14.730</td>
+<td style="text-align: right;">18.849</td>
+<td style="text-align: right;">94.1</td>
+<td style="text-align: right;">0</td>
+<td>measured</td>
+</tr>
+<tr>
+<td>ClickHouse (MV)</td>
+<td style="text-align: right;">13.487</td>
+<td style="text-align: right;">19.426</td>
+<td style="text-align: right;">30.014</td>
+<td style="text-align: right;">51.2</td>
+<td style="text-align: right;">0</td>
+<td>measured (HTTP/WSL2)</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td style="text-align: right;">84.007</td>
+<td style="text-align: right;">93.628</td>
+<td style="text-align: right;">93.628</td>
+<td style="text-align: right;">12.9</td>
+<td style="text-align: right;">0</td>
+<td>measured — O(N) fallback (5 runs)</td>
+</tr>
+<tr>
+<td>ScyllaDB</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td>not measured (no native aggregation)</td>
+</tr>
+</tbody>
+</table>
+<p>This is the most important scale caveat in the report. PostgreSQL wins <strong>at 100k rows</strong> because the entire January slice is in memory and a parallel sequential scan plus <code>FILTER</code> is cheap. ClickHouse's materialized-view query touches one pre-aggregated row per month, but the measured number includes the WSL2 HTTP round trip; it is not evidence that ClickHouse is slower at analytical scale. At 10M–100M rows, the PostgreSQL query grows with the number of rows scanned, while the ClickHouse MV query remains proportional to the number of monthly groups. Redis is not an aggregation engine: its 84 ms is a client-side JSON scan of the month's sorted-set members.</p>
+<h3>4.4 P4 — Description contains “zakat” (full-text search)</h3>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th style="text-align: right;">P50 (ms)</th>
+<th style="text-align: right;">P95 (ms)</th>
+<th style="text-align: right;">P99 (ms)</th>
+<th style="text-align: right;">QPS</th>
+<th style="text-align: right;">Errors</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>PostgreSQL (GIN)</strong></td>
+<td style="text-align: right;"><strong>3.409</strong></td>
+<td style="text-align: right;"><strong>4.735</strong></td>
+<td style="text-align: right;"><strong>5.692</strong></td>
+<td style="text-align: right;"><strong>281.6</strong></td>
+<td style="text-align: right;">0</td>
+<td>measured — fastest at 100k</td>
+</tr>
+<tr>
+<td>OpenSearch</td>
+<td style="text-align: right;">6.485</td>
+<td style="text-align: right;">8.013</td>
+<td style="text-align: right;">9.320</td>
+<td style="text-align: right;">152.0</td>
+<td style="text-align: right;">0</td>
+<td>measured — analysed search</td>
+</tr>
+<tr>
+<td>ClickHouse (ILIKE)</td>
+<td style="text-align: right;">38.284</td>
+<td style="text-align: right;">76.542</td>
+<td style="text-align: right;">121.306</td>
+<td style="text-align: right;">22.0</td>
+<td style="text-align: right;">0</td>
+<td>measured — column scan</td>
+</tr>
+<tr>
+<td>Redis (ZSCAN)</td>
+<td style="text-align: right;">1,743.102</td>
+<td style="text-align: right;">1,880.387</td>
+<td style="text-align: right;">1,880.387</td>
+<td style="text-align: right;">0.57</td>
+<td style="text-align: right;">0</td>
+<td>measured — O(N) fallback (5 runs)</td>
+</tr>
+<tr>
+<td>ScyllaDB</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td>not measured (no native FTS)</td>
+</tr>
+</tbody>
+</table>
+<p>PostgreSQL's GIN index is faster for the literal term on this small corpus, but it uses the <code>simple</code> dictionary because an Indonesian text-search configuration is not installed in the lab image. OpenSearch is the only measured engine that applies an Indonesian analyzer, produces relevance scores and can shard the inverted index horizontally. Redis's 1.7–1.9 s is a full scan of 100k JSON documents on the client; it is included to show why a cache is not a search engine, not as a candidate.</p>
+<h3>4.5 Write throughput (bulk load)</h3>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Method</th>
+<th style="text-align: right;">Accounts rows/s</th>
+<th style="text-align: right;">Transactions rows/s</th>
+<th style="text-align: right;">Wall time</th>
+<th style="text-align: right;">Errors</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ClickHouse</strong></td>
+<td>HTTP <code>INSERT ... FORMAT CSVWithNames</code></td>
+<td style="text-align: right;">4,415.5</td>
+<td style="text-align: right;"><strong>20,323.8</strong></td>
+<td style="text-align: right;">22.3 s</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td><code>COPY ... FROM STDIN</code></td>
+<td style="text-align: right;"><strong>63,725.3</strong></td>
+<td style="text-align: right;">6,367.5</td>
+<td style="text-align: right;">19.3 s</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>pipeline (4 ops per transaction)</td>
+<td style="text-align: right;">23,136.2</td>
+<td style="text-align: right;">5,388.4 (21,553.6 ops/s)</td>
+<td style="text-align: right;">21.2 s</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>OpenSearch</td>
+<td><code>_bulk</code>, refresh disabled</td>
+<td style="text-align: right;">2,811.0</td>
+<td style="text-align: right;">3,921.3</td>
+<td style="text-align: right;">34.2 s</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>ScyllaDB</td>
+<td>loader ready; server unavailable</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+</tr>
+</tbody>
+</table>
+<p>The 10,000-account file is small, so its rows/s figure is dominated by fixed connection/setup overhead; the transaction rate is the more meaningful bulk-load number. ClickHouse ingests the 100k transaction file fastest, PostgreSQL has the fastest account load, and OpenSearch is the slowest because every document must be analysed and indexed. These are single-node, Python-client, low-memory numbers; a production cluster with parallel loaders and larger batches would be substantially faster. They are useful for relative cost, not for capacity planning.</p>
+<h3>4.6 Summary</h3>
+<p><img alt="Pattern routing and measured P99 values" src="reports/assets/pattern-routing.png" /></p>
+<p><em>Figure 1 — One primary store per access pattern. Solid boxes are the recommended production primary; dashed boxes are measured fallbacks or alternatives. ScyllaDB could not be measured on this host.</em></p>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Fastest measured</th>
+<th>Recommended primary</th>
+<th>Why the recommendation can differ from the local winner</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P1 balance</td>
+<td>Redis (0.265 ms P99)</td>
+<td>Redis + PostgreSQL fallback</td>
+<td>Redis is both fastest and the natural cache; PostgreSQL preserves correctness on a miss</td>
+</tr>
+<tr>
+<td>P2 last 50</td>
+<td>PostgreSQL (0.618 ms P99)</td>
+<td>ScyllaDB at production scale; Redis/PG in this lab</td>
+<td>partition slice is O(50) per account and scales horizontally; local data is too small to show it</td>
+</tr>
+<tr>
+<td>P3 monthly totals</td>
+<td>PostgreSQL (6.493 ms P99)</td>
+<td>ClickHouse MV at production scale</td>
+<td>in-memory 100k-row scan is cheap; 10M+ row scans are linear, while the MV stays one row per month</td>
+</tr>
+<tr>
+<td>P4 “zakat”</td>
+<td>PostgreSQL GIN (5.692 ms P99)</td>
+<td>OpenSearch + GIN fallback</td>
+<td>GIN with <code>simple</code> is fast locally; OpenSearch adds Indonesian analysis, relevance and horizontal sharding</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>5. Access Pattern Rationale</h2>
+<h3>5.1 P1 — Balance lookup: Redis, with PostgreSQL as the source of truth</h3>
+<p><strong>Chosen store: Redis (serving cache) → PostgreSQL (authoritative fallback).</strong> Balance checks are the highest-frequency read in a banking app, and the measured Redis hash read (P50 0.150 ms, P99 0.265 ms, 6,424 QPS) beat PostgreSQL (P50 0.369 ms, P99 0.553 ms, 2,534 QPS) by about 2.1× at P99 while using a much simpler access path: one <code>HGET</code> on <code>balance:{account_id}</code> instead of an index lookup plus a descending sort. The cache should be written through or invalidated on every committed ledger transaction and given a short TTL (for example five minutes) so a stale value cannot survive a failed invalidation. PostgreSQL remains the authority: on a cache miss the API reads the latest <code>balance_after</code> from the ledger, returns it, and repopulates Redis. ClickHouse (P99 125 ms) and OpenSearch (P99 26.7 ms) are architecturally wrong for this pattern even if their absolute numbers were improved, because both perform columnar or document work for a single-key read; the measured gap simply makes the mismatch visible. The cache is a derived store and can be dropped and rebuilt without losing a single transaction.</p>
+<h3>5.2 P2 — Last 50 transactions: ScyllaDB for production scale, Redis and PostgreSQL as measured substitutes</h3>
+<p><strong>Chosen store: ScyllaDB (durable partition feed) → Redis (hot 50) → PostgreSQL (fallback).</strong> ScyllaDB's table is partitioned by <code>account_id</code> and clustered by <code>timestamp DESC</code>, so “last 50 transactions for one account” is a single-partition slice read: the coordinator reads at most a few SSTables from one partition and stops after 50 rows, with no global sort and no cross-partition scatter. Time-window compaction and a two-year TTL keep the partition bounded. That design is the reason to choose ScyllaDB for a mobile feed that must scale horizontally in writes and reads. On this host ScyllaDB could not be started, so the measured substitutes are Redis (P50 0.291 ms, P99 0.675 ms, 2,950 QPS) and PostgreSQL (P50 0.382 ms, P99 0.618 ms, 2,583 QPS); both are excellent at 100k rows and both validate the ordered-slice access path, but neither proves ScyllaDB's cluster behaviour. Redis stores only the capped hot 50 per account and is therefore a cache, not the durable feed. OpenSearch (P99 66.7 ms) and ClickHouse (P99 105.5 ms) are roughly 108× and 171× slower than the PostgreSQL result here because they sort documents or scan columnar parts for a query that a partition-local store answers directly.</p>
+<h3>5.3 P3 — Monthly totals: ClickHouse materialized view for production analytics, PostgreSQL as the small-scale fallback</h3>
+<p><strong>Chosen store: ClickHouse <code>SummingMergeTree</code> materialized view → PostgreSQL runtime aggregation as fallback.</strong> The ClickHouse MV is maintained at ingest time: each transaction updates a monthly group containing <code>txn_count</code>, <code>total_amount</code> and <code>zakat_amount</code>, so the benchmark query reads one row per month rather than scanning the ledger. The measured ClickHouse result (P50 13.487 ms, P99 30.014 ms, 51 QPS) is slower than PostgreSQL (P50 4.607 ms, P99 6.493 ms, 210 QPS) <strong>at 100k rows</strong>, and the report does not hide that: the entire January slice fits in PostgreSQL's memory, while the ClickHouse number includes a WSL2 virtual network and an HTTP round trip. The architectural advantage appears when the ledger grows: PostgreSQL's runtime <code>COUNT</code>/<code>SUM</code>/<code>FILTER</code> scans every January row, whereas the MV query remains proportional to the number of monthly groups. OpenSearch can compute the same aggregation at small scale (P99 18.8 ms) but is not a columnar warehouse and would not store the compressed historical ledger efficiently. Redis's 84 ms is a client-side JSON scan of sorted-set members; it is O(N) and unsuitable. ScyllaDB has no native aggregation engine; a full scan with <code>ALLOW FILTERING</code> is an anti-pattern at ledger scale.</p>
+<h3>5.4 P4 — Description contains “zakat”: OpenSearch for production search, PostgreSQL GIN as fallback</h3>
+<p><strong>Chosen store: OpenSearch (analysed inverted index) → PostgreSQL GIN (exact-term fallback).</strong> OpenSearch is the only measured store that applies an Indonesian analyzer, builds an inverted index over <code>description</code>, returns relevance scores and can shard the index horizontally. Its measured P50/P99 (6.485/9.320 ms, 152 QPS) is slightly slower than PostgreSQL's GIN index (3.409/5.692 ms, 282 QPS) at 100k rows, because the local PostgreSQL index fits in RAM and the OpenSearch path pays for JSON analysis and HTTP. The comparison changes with the requirement: PostgreSQL uses <code>to_tsvector('simple', ...)</code>, which lowercases and tokenises but does not stem Indonesian words, and a GIN index on a write-heavy ledger adds maintenance cost on every insert. OpenSearch supports the linguistic pipeline, synonyms, relevance ranking, aggregations over search results and horizontal scale-out that a bank search feature needs. ClickHouse's <code>ILIKE '%zakat%'</code> (P99 121 ms) is a full column scan with no index; Redis's <code>ZSCAN</code> (P99 1.88 s, 0.57 QPS) scans 100k JSON documents on the client. ScyllaDB has no native full-text index in this deployment. The GIN path is still valuable as a low-latency fallback for exact term and regulatory queries, which is why the design keeps both.</p>
+<hr />
+<h2>6. Mini-Lab: SHA-256 Hash Chain and immudb</h2>
+<h3>6.1 Custom SHA-256 hash chain</h3>
+<p><code>task1-hashchain/hash_chain.py</code> implements an append-only chain of contract notes. Each note hashes its contract ID, version, content, timestamp and the previous note's hash:</p>
+<div class="highlight"><pre><span></span><code><span class="n">data</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">contract_id</span><span class="si">}{</span><span class="bp">self</span><span class="o">.</span><span class="n">version</span><span class="si">}{</span><span class="bp">self</span><span class="o">.</span><span class="n">content</span><span class="si">}{</span><span class="bp">self</span><span class="o">.</span><span class="n">timestamp</span><span class="si">}{</span><span class="bp">self</span><span class="o">.</span><span class="n">prev_hash</span><span class="si">}</span><span class="s2">&quot;</span>
+<span class="k">return</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">&quot;utf-8&quot;</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
+</code></pre></div>
+
+<p>Verification recomputes every hash and checks that each <code>prev_hash</code> equals the previous note's <code>hash</code>. A silent edit that does not recompute the hash breaks the chain. The demo was run from a clean chain file on 5 December 2026; the real output is reproduced below (abridged to the relevant lines):</p>
+<div class="highlight"><pre><span></span><code>======================================================================
+TASK 1: Hash Chain Demo - SHA-256 Contract Notes
+======================================================================
+
+[+] Adding contract versions...
+   v1: 959b6c13268d62c3... (prev: 0000000000000000...)
+   v2: 401268c41ed6d21f... (prev: 959b6c13268d62c3...)
+   akad:2 v1: c39bda8256fe99d8... (prev: 401268c41ed6d21f...)
+
+[OK] Verifying chain integrity...
+   Result: VALID
+
+[HISTORY] History for akad:1:
+   v1: Mudharabah Agreement v1 - Initial capital 100M IDR... [hash: 959b6c13268d62c3...]
+   v2: Mudharabah Agreement v2 - Additional capital 50M, ... [hash: 401268c41ed6d21f...]
+
+[TAMPER] Silently editing v1 of akad:1...
+   Original: Mudharabah Agreement v1 - Initial capital 100M IDR...
+   Tampered: Mudharabah Agreement v1 - CHANGED: profit share 90...
+   Hash unchanged: 959b6c13268d62c3...
+
+[FAIL] Verifying chain after tampering...
+   Result: INVALID
+   [!] Detection at index 0: Hash mismatch at index 0:
+       stored=959b6c13268d62c3... computed=7da79d252c94ca05...
+   This proves the hash chain detects silent modifications!
+
+[LINK] Chain linkage check:
+   Note 0 hash: 959b6c13268d62c3...
+   Note 1 prev_hash: 959b6c13268d62c3...
+   Match: True
+</code></pre></div>
+
+<p>The important result is not the specific digest but the behaviour: after the silent edit, verification fails at the first modified note, and the stored hash of that note no longer matches the recomputed hash. An auditor does not need to trust the application that wrote the note; they can recompute the chain.</p>
+<h3>6.2 immudb operations</h3>
+<p><code>task1-hashchain/immudb_client.py</code> was run against a local immudb 1.9.5 server. The client used <code>verifiedSet</code> for writes, <code>verifiedGet</code> for reads, <code>history</code> for the audit trail and <code>safeGet</code> for an inclusion proof. The real output from the fresh database is summarised below; the complete log is in <code>task1-hashchain/output_immudb.log</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Key</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>verifiedSet</code></td>
+<td><code>akad:1</code> version 1</td>
+<td>TxID 1, index 1, <code>Verified: True</code></td>
+</tr>
+<tr>
+<td><code>verifiedSet</code></td>
+<td><code>akad:1</code> version 2</td>
+<td>TxID 2, index 2, <code>Verified: True</code></td>
+</tr>
+<tr>
+<td><code>verifiedSet</code></td>
+<td><code>akad:2</code> version 1</td>
+<td>TxID 3, index 3, <code>Verified: True</code></td>
+</tr>
+<tr>
+<td><code>verifiedGet</code></td>
+<td><code>akad:1</code></td>
+<td>current value is version 2, index 2, <code>Verified: True</code></td>
+</tr>
+<tr>
+<td><code>verifiedGet</code></td>
+<td><code>akad:2</code></td>
+<td>version 1, index 3, <code>Verified: True</code></td>
+</tr>
+<tr>
+<td><code>history</code></td>
+<td><code>akad:1</code></td>
+<td>2 versions: index 1 / TxID 1, index 2 / TxID 2</td>
+</tr>
+<tr>
+<td><code>history</code></td>
+<td><code>akad:2</code></td>
+<td>1 version: index 3 / TxID 3</td>
+</tr>
+<tr>
+<td><code>safeGet</code></td>
+<td><code>akad:1</code></td>
+<td>value version 2, <strong>inclusion proof: True</strong></td>
+</tr>
+<tr>
+<td><code>currentRoot</code></td>
+<td>—</td>
+<td>Merkle root <code>72f7d58a18b1025d5d5e6bc02d283c2ac2103ba733f298d1431efcec67ce0fdd</code>, index 3</td>
+</tr>
+</tbody>
+</table>
+<p>Relevant output:</p>
+<div class="highlight"><pre><span></span><code>[OK] Connected to immudb database: contracts
+
+📝 verifiedSet: akad:1 ... TxID: 1, Index: 1, Verified: True
+📝 verifiedSet: akad:1 ... TxID: 2, Index: 2, Verified: True
+📝 verifiedSet: akad:2 ... TxID: 3, Index: 3, Verified: True
+
+📖 verifiedGet: akad:1 ... Index: 2, Verified: True
+📖 verifiedGet: akad:2 ... Index: 3, Verified: True
+
+📜 History for akad:1: 2 versions
+   v1: index=1, tx=1
+   v2: index=2, tx=2
+📜 History for akad:2: 1 versions
+   v1: index=3, tx=3
+
+[SAFE] safeGet: akad:1
+   Inclusion proof: True
+
+CURRENT MERKLE ROOT
+   Root: 72f7d58a18b1025d5d5e6bc02d283c2ac2103ba733f298d1431efcec67ce0fdd
+   Index: 3
+
+[OK] DEMO COMPLETE - All operations cryptographically verified!
+</code></pre></div>
+
+<p>The Merkle root is the cryptographic commitment to the database state at index 3. If any historical value is altered, the recomputed root no longer matches the root persisted by immudb, and <code>verifiedGet</code>/<code>safeGet</code> fail verification. This is the property the custom hash chain demonstrates at the application level, provided here by the storage engine with proofs that can be checked by the client on every read.</p>
+<h3>6.3 Hash chain versus immudb</h3>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Custom SHA-256 chain</th>
+<th>immudb</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tamper evidence</td>
+<td>yes, recompute the chain</td>
+<td>yes, Merkle tree + inclusion proofs</td>
+</tr>
+<tr>
+<td>Trust model</td>
+<td>application must guard the chain head</td>
+<td>server persists a signed root; client verifies proofs</td>
+</tr>
+<tr>
+<td>Query by key</td>
+<td>linear scan / application index</td>
+<td>key-value index with <code>verifiedGet</code></td>
+</tr>
+<tr>
+<td>History</td>
+<td>application-level list</td>
+<td>built-in <code>history</code></td>
+</tr>
+<tr>
+<td>Operational cost</td>
+<td>a file plus a verifier</td>
+<td>a database server, backups and root checkpointing</td>
+</tr>
+<tr>
+<td>Suitable for</td>
+<td>teaching, small append-only logs</td>
+<td>regulator-facing audit trail with cryptographic verification</td>
+</tr>
+</tbody>
+</table>
+<p>The custom chain is valuable because it makes the integrity mechanism visible and auditable; immudb is the production-grade version of the same idea, with a Merkle tree, proofs and a key-value API.</p>
+<hr />
+<h2>7. Threats to Validity</h2>
+<h3>7.1 ScyllaDB was not measured</h3>
+<p>ScyllaDB could not be started on this host. There is no Docker engine, WSL2 has only about 1.7 GB of RAM, the Windows host has 3.75 GB of RAM, and the Python 3.13 environment cannot load the <code>cassandra-driver</code> default connection class because the driver still depends on the removed <code>asyncore</code> module. A WSL2 ScyllaDB install was also unattractive because the WSL virtual disk lives on a C: volume with roughly 1 GB free. The loader and schema are implemented and included (<code>task3-benchmark/load_data.py</code>, <code>task2-5dbs/init-scylla.cql</code>), and the GitHub Actions workflow is set up to run the full five-store matrix on a larger runner. The report deliberately leaves the ScyllaDB cells empty instead of filling them with guesses or with numbers from a different machine.</p>
+<h3>7.2 Other limitations</h3>
+<table>
+<thead>
+<tr>
+<th>Limitation</th>
+<th>Effect on the results</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Single node, client and server on the same host</td>
+<td>removes network latency and cluster coordination; favours in-process stores and hides distributed bottlenecks</td>
+</tr>
+<tr>
+<td>100k transactions, not 10M</td>
+<td>indexes and materialized views are small; PostgreSQL looks better at aggregation/full-text than it would at scale</td>
+</tr>
+<tr>
+<td>Sequential single-client harness</td>
+<td>measures per-query latency, not throughput under concurrency; QPS is a derived sequential rate</td>
+</tr>
+<tr>
+<td>ClickHouse in WSL2 over HTTP</td>
+<td>adds a virtual network and JSON serialisation; its P99 is not comparable one-to-one with native-protocol stores</td>
+</tr>
+<tr>
+<td>Redis 5.0 Windows port</td>
+<td>older than Redis 7; lacks RedisSearch and modern modules; full-text/aggregation are client-side fallbacks</td>
+</tr>
+<tr>
+<td>PostgreSQL <code>simple</code> dictionary</td>
+<td>no Indonesian stemming; the GIN result is a literal-term result, not a linguistic relevance result</td>
+</tr>
+<tr>
+<td>OpenSearch disk watermark disabled</td>
+<td>lab workaround; not a production configuration</td>
+</tr>
+<tr>
+<td>Five samples for heavy Redis fallbacks</td>
+<td>P95/P99 are unstable order statistics; use them only to show the order of magnitude</td>
+</tr>
+<tr>
+<td>Shared 4 GB host</td>
+<td>memory pressure, background processes and page cache variability add noise; one ClickHouse point query had a 1.7 s outlier</td>
+</tr>
+</tbody>
+</table>
+<p>The correct conclusion from these numbers is therefore about <strong>relative architectural fit</strong>, not about which database is “fastest” in absolute production terms.</p>
+<hr />
+<h2>8. Conclusion</h2>
+<p>The lab supports a polyglot design, but with a more honest nuance than a simple “one winner per pattern” table:</p>
+<ol>
+<li><strong>Redis is the right serving cache for balances and the hot transaction feed.</strong> It is the measured point-lookup winner and remains competitive for the 50-row feed at this scale. It is not a ledger and not a search or aggregation engine.</li>
+<li><strong>PostgreSQL is the correct source of truth and a strong fallback for every pattern.</strong> Its composite index, GIN index and runtime aggregation are all fast at 100k rows. The design does not remove PostgreSQL when a specialised store is added; it keeps PostgreSQL as the authority and fallback.</li>
+<li><strong>ClickHouse is the production-shaped store for monthly analytics.</strong> The local 100k-row result favours PostgreSQL, but the materialized-view access path is the one that stays bounded as the ledger grows; the WSL2/HTTP overhead must be removed before using these numbers for a capacity plan.</li>
+<li><strong>OpenSearch is the production-shaped store for text search.</strong> PostgreSQL GIN is faster for a literal term on a small corpus, but OpenSearch provides the Indonesian analysis, relevance and horizontal scale that the feature needs.</li>
+<li><strong>ScyllaDB remains the intended durable feed store at production scale.</strong> It could not be measured here; the schema, loader and CI workflow are included so the claim can be validated on a host with enough memory and a working Cassandra/Scylla driver.</li>
+</ol>
+<p>The resulting production mapping is:</p>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Primary</th>
+<th>Fallback / cache</th>
+<th>Source of truth</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P1 balance</td>
+<td>Redis</td>
+<td>PostgreSQL</td>
+<td>PostgreSQL + immudb</td>
+</tr>
+<tr>
+<td>P2 last 50</td>
+<td>ScyllaDB</td>
+<td>Redis hot 50, PostgreSQL</td>
+<td>PostgreSQL + immudb</td>
+</tr>
+<tr>
+<td>P3 monthly totals</td>
+<td>ClickHouse MV</td>
+<td>PostgreSQL runtime aggregation</td>
+<td>PostgreSQL</td>
+</tr>
+<tr>
+<td>P4 “zakat” search</td>
+<td>OpenSearch</td>
+<td>PostgreSQL GIN</td>
+<td>PostgreSQL</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="Polyglot persistence architecture" src="reports/assets/architecture.png" /></p>
+<p><em>Figure 2 — Source-of-truth stores, CDC pipeline and rebuildable serving stores. The design document explains each component in detail.</em></p>
+<p>The architecture is deliberately asymmetric: PostgreSQL and immudb own correctness and auditability; Redis, ScyllaDB, ClickHouse and OpenSearch own speed and query shape. Every derived store can be rebuilt from PostgreSQL/Kafka, so a corrupt cache or index is an availability incident, not a data-loss incident.</p>
+<hr />
+<h2>9. Reproducibility</h2>
+<h3>9.1 Generate the dataset</h3>
+<div class="highlight"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>task2-5dbs
+python<span class="w"> </span>generate_data.py<span class="w"> </span>--accounts<span class="w"> </span><span class="m">10000</span><span class="w"> </span>--transactions<span class="w"> </span><span class="m">100000</span><span class="w"> </span>--output<span class="w"> </span>generated_data
+</code></pre></div>
+
+<p>The generator writes <code>accounts.csv</code>, <code>transactions.csv</code> and <code>manifest.json</code> with SHA-256 checksums.</p>
+<h3>9.2 Start the five-store stack (host with Docker and ≥16 GB RAM)</h3>
+<div class="highlight"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>task2-5dbs
+docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>docker-compose.dbs.yml<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--wait
+docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>docker-compose.dbs.yml<span class="w"> </span>--profile<span class="w"> </span>tools<span class="w"> </span>run<span class="w"> </span>--rm<span class="w"> </span>loader<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>python<span class="w"> </span>../task2-5dbs/init_opensearch.py<span class="w"> </span>--recreate
+docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>docker-compose.dbs.yml<span class="w"> </span>--profile<span class="w"> </span>tools<span class="w"> </span>run<span class="w"> </span>--rm<span class="w"> </span>loader<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>python<span class="w"> </span>load_data.py<span class="w"> </span>--db<span class="w"> </span>all<span class="w"> </span>--truncate
+docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>docker-compose.dbs.yml<span class="w"> </span>--profile<span class="w"> </span>tools<span class="w"> </span>run<span class="w"> </span>--rm<span class="w"> </span>loader<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>python<span class="w"> </span>benchmark.py<span class="w"> </span>--dbs<span class="w"> </span>all<span class="w"> </span>--warmup<span class="w"> </span><span class="m">50</span><span class="w"> </span>--runs<span class="w"> </span><span class="m">200</span><span class="w"> </span>--include-heavy<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--accounts<span class="w"> </span><span class="m">10000</span><span class="w"> </span>--transactions<span class="w"> </span><span class="m">100000</span><span class="w"> </span>--label<span class="w"> </span>full
+</code></pre></div>
+
+<p>The compose file includes memory limits, health checks and a one-shot loader container. On an 8 GB host, start the stores one at a time and run the matching <code>--db</code>/<code>--dbs</code> selection; the query code does not change.</p>
+<h3>9.3 Reproduce the measurements in this report</h3>
+<div class="highlight"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>task3-benchmark
+python<span class="w"> </span>load_data.py<span class="w"> </span>--db<span class="w"> </span>postgres<span class="w"> </span>--truncate<span class="w"> </span>--output<span class="w"> </span>results/write_pg.json
+python<span class="w"> </span>load_data.py<span class="w"> </span>--db<span class="w"> </span>redis<span class="w">    </span>--truncate<span class="w"> </span>--output<span class="w"> </span>results/write_redis.json
+python<span class="w"> </span>load_data.py<span class="w"> </span>--db<span class="w"> </span>opensearch<span class="w"> </span>--truncate<span class="w"> </span>--output<span class="w"> </span>results/write_opensearch.json
+python<span class="w"> </span>load_data.py<span class="w"> </span>--db<span class="w"> </span>clickhouse<span class="w"> </span>--truncate<span class="w"> </span>--output<span class="w"> </span>results/write_clickhouse.json
+
+python<span class="w"> </span>benchmark.py<span class="w"> </span>--dbs<span class="w"> </span>postgres<span class="w"> </span>redis<span class="w"> </span>opensearch<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--warmup<span class="w"> </span><span class="m">50</span><span class="w"> </span>--runs<span class="w"> </span><span class="m">200</span><span class="w"> </span>--heavy-runs<span class="w"> </span><span class="m">5</span><span class="w"> </span>--include-heavy<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--accounts<span class="w"> </span><span class="m">10000</span><span class="w"> </span>--transactions<span class="w"> </span><span class="m">100000</span><span class="w"> </span>--label<span class="w"> </span>lab-3stores<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--output<span class="w"> </span>results/benchmark_3stores.json
+
+python<span class="w"> </span>benchmark.py<span class="w"> </span>--dbs<span class="w"> </span>clickhouse<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--warmup<span class="w"> </span><span class="m">50</span><span class="w"> </span>--runs<span class="w"> </span><span class="m">200</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--accounts<span class="w"> </span><span class="m">10000</span><span class="w"> </span>--transactions<span class="w"> </span><span class="m">100000</span><span class="w"> </span>--label<span class="w"> </span>clickhouse-local<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--output<span class="w"> </span>results/benchmark_clickhouse.json
+</code></pre></div>
+
+<p>Environment variables (<code>POSTGRES_HOST</code>, <code>REDIS_HOST</code>, <code>SCYLLA_HOST</code>, <code>CLICKHOUSE_HOST</code>, <code>CLICKHOUSE_HTTP_PORT</code>, <code>OPENSEARCH_HOST</code>) make the same code usable against the compose stack. The ClickHouse adapter uses the HTTP interface because the native driver hung against the dev build on this host; the method is recorded in the result JSON.</p>
+<h3>9.4 Mini-lab</h3>
+<div class="highlight"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>task1-hashchain
+python<span class="w"> </span>hash_chain.py
+python<span class="w"> </span>immudb_client.py<span class="w">          </span><span class="c1"># requires an immudb server on localhost:3322</span>
+</code></pre></div>
+
+<p>The immudb server can be started with <code>docker compose -f docker-compose.immudb.yml up -d</code>, or with a local binary. The client reads <code>IMMUDB_HOST</code> and <code>IMMUDB_PORT</code> from the environment.</p>
+<h3>9.5 Build the PDFs</h3>
+<p>The reports are Markdown. The PDFs in this repository were rendered with Chrome headless:</p>
+<div class="highlight"><pre><span></span><code><span class="n">python</span> <span class="n">reports</span><span class="p">/</span><span class="n">render_reports</span><span class="p">.</span><span class="n">py</span>
+</code></pre></div>
+
+<p>The script converts Markdown to HTML with a print stylesheet and invokes Chrome with <code>--print-to-pdf</code>. It requires Python 3.10+, the <code>markdown</code> package and Google Chrome.</p>
+<hr />
+<h2>10. Appendix: File Map</h2>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>task1-hashchain/hash_chain.py</code></td>
+<td>custom SHA-256 contract chain and tamper demo</td>
+</tr>
+<tr>
+<td><code>task1-hashchain/immudb_client.py</code></td>
+<td><code>verifiedSet</code>, <code>verifiedGet</code>, <code>history</code>, <code>safeGet</code>, Merkle root</td>
+</tr>
+<tr>
+<td><code>task1-hashchain/output_hashchain.log</code></td>
+<td>real hash-chain demo output</td>
+</tr>
+<tr>
+<td><code>task1-hashchain/output_immudb.log</code></td>
+<td>real immudb demo output</td>
+</tr>
+<tr>
+<td><code>task2-5dbs/generate_data.py</code></td>
+<td>streaming dataset generator with manifest/checksums</td>
+</tr>
+<tr>
+<td><code>task2-5dbs/init-postgres.sql</code></td>
+<td>PostgreSQL schema, indexes and GIN index</td>
+</tr>
+<tr>
+<td><code>task2-5dbs/init-scylla.cql</code></td>
+<td>ScyllaDB keyspace and transaction table</td>
+</tr>
+<tr>
+<td><code>task2-5dbs/init-clickhouse.sql</code></td>
+<td>ClickHouse tables and materialized views</td>
+</tr>
+<tr>
+<td><code>task2-5dbs/init_opensearch.py</code></td>
+<td>OpenSearch index mappings and Indonesian analyzer</td>
+</tr>
+<tr>
+<td><code>task2-5dbs/docker-compose.dbs.yml</code></td>
+<td>five stores + loader service</td>
+</tr>
+<tr>
+<td><code>task3-benchmark/benchmark.py</code></td>
+<td>four-pattern benchmark harness</td>
+</tr>
+<tr>
+<td><code>task3-benchmark/load_data.py</code></td>
+<td>bulk loaders and write-throughput measurement</td>
+</tr>
+<tr>
+<td><code>task3-benchmark/results/</code></td>
+<td>raw JSON results used in this report</td>
+</tr>
+<tr>
+<td><code>task4-polyglot/</code></td>
+<td>architecture, Avro/Protobuf contracts and rebuild scripts</td>
+</tr>
+<tr>
+<td><code>POLYGLOT_DESIGN_REPORT.md</code></td>
+<td>design document (deliverable 2)</td>
+</tr>
+<tr>
+<td><code>reports/assets/</code></td>
+<td>architecture and pattern-routing diagrams (PNG)</td>
+</tr>
+<tr>
+<td><code>reports/render_reports.py</code></td>
+<td>Markdown → HTML → PDF build script</td>
+</tr>
+</tbody>
+</table>
+<h3>Acknowledgements and data statement</h3>
+<p>All benchmark values in §4 come from the JSON files listed in §3.3. No latency, throughput or ScyllaDB number in this report was typed from memory or copied from another machine. Where a value is an estimate or a production projection, the text says so explicitly. The dataset is synthetic; no real customer or transaction data was used.</p>
+<hr />
+<p><em>End of report.</em></p>
+</main>
+</body>
+</html>

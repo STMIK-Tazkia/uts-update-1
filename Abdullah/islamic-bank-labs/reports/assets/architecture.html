@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; padding: 0; background: #f6f4ee; }
+  svg { display: block; }
+  text { font-family: "Segoe UI", Arial, sans-serif; }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="980" viewBox="0 0 1600 980">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#52616b"/>
+    </marker>
+    <marker id="arrowGold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b08a1e"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#0f5c5c"/>
+    </marker>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="7" flood-color="#1c2b33" flood-opacity="0.10"/>
+    </filter>
+  </defs>
+
+  <rect width="1600" height="980" fill="#f6f4ee"/>
+  <rect x="0" y="0" width="1600" height="10" fill="#0f5c5c"/>
+
+  <text x="60" y="58" font-size="38" font-weight="700" fill="#12263a">Polyglot Persistence Architecture</text>
+  <text x="60" y="94" font-size="21" fill="#52616b">Digital Islamic bank · source-of-truth ledger + rebuildable, pattern-optimised serving stores</text>
+  <text x="1540" y="58" text-anchor="end" font-size="17" font-weight="600" fill="#b08a1e">DESIGN · v1.1</text>
+
+  <!-- Client channels -->
+  <g filter="url(#shadow)">
+    <rect x="60" y="135" width="360" height="155" rx="14" fill="#ffffff" stroke="#d8d2c4"/>
+    <rect x="60" y="135" width="360" height="8" rx="4" fill="#2b6cb0"/>
+    <text x="84" y="174" font-size="23" font-weight="700" fill="#12263a">Client channels</text>
+    <text x="84" y="207" font-size="17" fill="#52616b">Mobile banking app</text>
+    <text x="84" y="235" font-size="17" fill="#52616b">Web banking · branch operations</text>
+    <text x="84" y="263" font-size="17" fill="#52616b">Regulator / Sharia auditor</text>
+  </g>
+
+  <!-- API -->
+  <g filter="url(#shadow)">
+    <rect x="480" y="135" width="420" height="155" rx="14" fill="#ffffff" stroke="#d8d2c4"/>
+    <rect x="480" y="135" width="420" height="8" rx="4" fill="#0f5c5c"/>
+    <text x="504" y="174" font-size="23" font-weight="700" fill="#12263a">API &amp; pattern router</text>
+    <text x="504" y="207" font-size="17" fill="#52616b">FastAPI gateway · authentication · idempotency</text>
+    <text x="504" y="235" font-size="17" fill="#52616b">P1 balance · P2 history · P3 reporting · P4 search</text>
+    <text x="504" y="263" font-size="17" fill="#52616b">Routes each read to its purpose-built store</text>
+  </g>
+
+  <!-- immudb -->
+  <g filter="url(#shadow)">
+    <rect x="960" y="135" width="580" height="155" rx="14" fill="#ffffff" stroke="#d8d2c4"/>
+    <rect x="960" y="135" width="580" height="8" rx="4" fill="#b08a1e"/>
+    <text x="984" y="174" font-size="23" font-weight="700" fill="#12263a">immudb 1.9 — cryptographic audit</text>
+    <text x="984" y="207" font-size="17" fill="#52616b">verifiedSet / verifiedGet · history · safeGet inclusion proof</text>
+    <text x="984" y="235" font-size="17" fill="#52616b">Merkle root checkpoint for contracts, KYC hashes and daily ledger</text>
+    <text x="984" y="263" font-size="17" font-weight="600" fill="#b08a1e">Tamper-evident · append-only · regulator-facing evidence</text>
+  </g>
+
+  <line x1="420" y1="212" x2="474" y2="212" stroke="#52616b" stroke-width="3" marker-end="url(#arrow)"/>
+  <line x1="900" y1="212" x2="954" y2="212" stroke="#b08a1e" stroke-width="3" stroke-dasharray="9 6" marker-end="url(#arrowGold)"/>
+
+  <!-- Source of truth -->
+  <g filter="url(#shadow)">
+    <rect x="60" y="365" width="560" height="195" rx="14" fill="#ffffff" stroke="#d8d2c4"/>
+    <rect x="60" y="365" width="560" height="8" rx="4" fill="#0f5c5c"/>
+    <text x="84" y="404" font-size="23" font-weight="700" fill="#12263a">PostgreSQL 16 — source of truth</text>
+    <text x="84" y="437" font-size="17" fill="#52616b">accounts · transactions · ledger_entries · contracts</text>
+    <text x="84" y="465" font-size="17" fill="#52616b">ACID, foreign keys, Sharia constraints, monthly partitions</text>
+    <text x="84" y="493" font-size="17" fill="#52616b">WAL is the authoritative change stream for every derived store</text>
+    <text x="84" y="529" font-size="15" font-weight="600" fill="#0f5c5c">7-year hot retention · PITR backups · synchronous replica</text>
+  </g>
+
+  <!-- Debezium -->
+  <g filter="url(#shadow)">
+    <rect x="675" y="392" width="225" height="140" rx="14" fill="#ffffff" stroke="#d8d2c4"/>
+    <text x="787" y="430" text-anchor="middle" font-size="21" font-weight="700" fill="#12263a">Debezium</text>
+    <text x="787" y="462" text-anchor="middle" font-size="16" fill="#52616b">PostgreSQL WAL</text>
+    <text x="787" y="487" text-anchor="middle" font-size="16" fill="#52616b">logical replication</text>
+    <text x="787" y="512" text-anchor="middle" font-size="15" font-weight="600" fill="#b08a1e">exactly-once CDC</text>
+  </g>
+
+  <!-- Kafka -->
+  <g filter="url(#shadow)">
+    <rect x="960" y="365" width="580" height="195" rx="14" fill="#ffffff" stroke="#d8d2c4"/>
+    <rect x="960" y="365" width="580" height="8" rx="4" fill="#2b6cb0"/>
+    <text x="984" y="404" font-size="23" font-weight="700" fill="#12263a">Apache Kafka — replayable change log</text>
+    <text x="984" y="437" font-size="17" fill="#52616b">islamicbank.transactions · accounts · contracts</text>
+    <text x="984" y="465" font-size="17" fill="#52616b">24 partitions for transactions · 7-day retention</text>
+    <text x="984" y="493" font-size="17" fill="#52616b">Every derived store can replay from offset 0</text>
+    <text x="984" y="529" font-size="15" font-weight="600" fill="#2b6cb0">decouples write latency from projection latency</text>
+  </g>
+
+  <line x1="620" y1="462" x2="669" y2="462" stroke="#52616b" stroke-width="3" marker-end="url(#arrow)"/>
+  <line x1="900" y1="462" x2="954" y2="462" stroke="#52616b" stroke-width="3" marker-end="url(#arrow)"/>
+
+  <!-- Fan-out bus -->
+  <path d="M 1250 560 L 1250 610 L 230 610 L 230 642" fill="none" stroke="#52616b" stroke-width="3"/>
+  <path d="M 600 610 L 600 642" fill="none" stroke="#52616b" stroke-width="3"/>
+  <path d="M 970 610 L 970 642" fill="none" stroke="#52616b" stroke-width="3"/>
+  <path d="M 1355 610 L 1355 642" fill="none" stroke="#52616b" stroke-width="3"/>
+  <line x1="230" y1="624" x2="1355" y2="624" stroke="#52616b" stroke-width="3"/>
+  <text x="800" y="602" text-anchor="middle" font-size="15" font-style="italic" fill="#52616b">project / rebuild</text>
+
+  <!-- Redis -->
+  <g filter="url(#shadow)">
+    <rect x="60" y="645" width="340" height="215" rx="14" fill="#ffffff" stroke="#d8d2c4"/>
+    <rect x="60" y="645" width="340" height="8" rx="4" fill="#b03a2e"/>
+    <text x="84" y="684" font-size="22" font-weight="700" fill="#12263a">Redis 7</text>
+    <text x="84" y="713" font-size="16" font-weight="600" fill="#b03a2e">P1 balance · P2 hot feed</text>
+    <text x="84" y="743" font-size="16" fill="#52616b">Hash: current balance</text>
+    <text x="84" y="769" font-size="16" fill="#52616b">Sorted set: last 50 / account</text>
+    <text x="84" y="795" font-size="16" fill="#52616b">Sessions · rate limits · TTL</text>
+    <text x="84" y="830" font-size="15" font-style="italic" fill="#52616b">serving cache, not a ledger</text>
+  </g>
+
+  <!-- Scylla -->
+  <g filter="url(#shadow)">
+    <rect x="430" y="645" width="340" height="215" rx="14" fill="#ffffff" stroke="#d8d2c4"/>
+    <rect x="430" y="645" width="340" height="8" rx="4" fill="#6b4fa0"/>
+    <text x="454" y="684" font-size="22" font-weight="700" fill="#12263a">ScyllaDB 5.4</text>
+    <text x="454" y="713" font-size="16" font-weight="600" fill="#6b4fa0">P2 durable transaction feed</text>
+    <text x="454" y="743" font-size="16" fill="#52616b">Partition key: account_id</text>
+    <text x="454" y="769" font-size="16" fill="#52616b">Clustering: timestamp DESC</text>
+    <text x="454" y="795" font-size="16" fill="#52616b">TWCS · 2-year TTL · QUORUM</text>
+    <text x="454" y="830" font-size="15" font-style="italic" fill="#52616b">single-partition slice read</text>
+  </g>
+
+  <!-- ClickHouse -->
+  <g filter="url(#shadow)">
+    <rect x="800" y="645" width="340" height="215" rx="14" fill="#ffffff" stroke="#d8d2c4"/>
+    <rect x="800" y="645" width="340" height="8" rx="4" fill="#c9a227"/>
+    <text x="824" y="684" font-size="22" font-weight="700" fill="#12263a">ClickHouse 24</text>
+    <text x="824" y="713" font-size="16" font-weight="600" fill="#b08a1e">P3 analytics · reporting</text>
+    <text x="824" y="743" font-size="16" fill="#52616b">Columnar MergeTree</text>
+    <text x="824" y="769" font-size="16" fill="#52616b">SummingMergeTree monthly MVs</text>
+    <text x="824" y="795" font-size="16" fill="#52616b">Zakat · P&amp;L · regulatory reports</text>
+    <text x="824" y="830" font-size="15" font-style="italic" fill="#52616b">pre-aggregated at ingest</text>
+  </g>
+
+  <!-- OpenSearch -->
+  <g filter="url(#shadow)">
+    <rect x="1170" y="645" width="370" height="215" rx="14" fill="#ffffff" stroke="#d8d2c4"/>
+    <rect x="1170" y="645" width="370" height="8" rx="4" fill="#2b6cb0"/>
+    <text x="1194" y="684" font-size="22" font-weight="700" fill="#12263a">OpenSearch 2.19</text>
+    <text x="1194" y="713" font-size="16" font-weight="600" fill="#2b6cb0">P4 full-text · investigation</text>
+    <text x="1194" y="743" font-size="16" fill="#52616b">Inverted index, 1 shard</text>
+    <text x="1194" y="769" font-size="16" fill="#52616b">Indonesian analyzer</text>
+    <text x="1194" y="795" font-size="16" fill="#52616b">Description · merchant · fraud</text>
+    <text x="1194" y="830" font-size="15" font-style="italic" fill="#52616b">relevance-ranked search</text>
+  </g>
+
+  <!-- legend -->
+  <line x1="60" y1="915" x2="120" y2="915" stroke="#52616b" stroke-width="3"/>
+  <text x="130" y="921" font-size="15" fill="#52616b">write / CDC path</text>
+  <line x1="290" y1="915" x2="350" y2="915" stroke="#b08a1e" stroke-width="3" stroke-dasharray="9 6"/>
+  <text x="360" y="921" font-size="15" fill="#52616b">audit / verification path</text>
+  <text x="1540" y="921" text-anchor="end" font-size="15" fill="#52616b">Derived stores hold no unique data: PostgreSQL + Kafka can rebuild them.</text>
+
+  <rect x="0" y="965" width="1600" height="15" fill="#0f5c5c"/>
+</svg>
+</body>
+</html>

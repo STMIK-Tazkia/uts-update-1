@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; padding: 0; background: #f6f4ee; }
+  svg { display: block; }
+  text { font-family: "Segoe UI", Arial, sans-serif; }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="920" viewBox="0 0 1600 920">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#52616b"/>
+    </marker>
+    <marker id="aTeal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#0f5c5c"/>
+    </marker>
+    <marker id="aGold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b08a1e"/>
+    </marker>
+    <filter id="s" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#1c2b33" flood-opacity="0.10"/>
+    </filter>
+  </defs>
+
+  <rect width="1600" height="920" fill="#f6f4ee"/>
+  <rect x="0" y="0" width="1600" height="9" fill="#0f5c5c"/>
+
+  <text x="60" y="56" font-size="36" font-weight="700" fill="#12263a">Read routing: one pattern, one primary store</text>
+  <text x="60" y="91" font-size="19" fill="#52616b">Measured on 10,000 accounts / 100,000 transactions · P99 in milliseconds · lower is better</text>
+  <text x="1540" y="56" text-anchor="end" font-size="16" font-weight="600" fill="#b08a1e">LAB VALIDATION</text>
+
+  <!-- Lane 1 -->
+  <g filter="url(#s)">
+    <rect x="60" y="125" width="480" height="150" rx="12" fill="#ffffff" stroke="#d8d2c4"/>
+    <rect x="60" y="125" width="7" height="150" rx="3" fill="#b03a2e"/>
+    <text x="84" y="160" font-size="20" font-weight="700" fill="#12263a">P1 · Balance lookup</text>
+    <text x="84" y="190" font-size="15" fill="#52616b">SELECT balance_after ... WHERE account_id = ?</text>
+    <text x="84" y="215" font-size="15" fill="#52616b">ORDER BY timestamp DESC LIMIT 1</text>
+    <text x="84" y="248" font-size="14" font-style="italic" fill="#52616b">highest-frequency read; strict freshness</text>
+  </g>
+  <line x1="540" y1="200" x2="624" y2="200" stroke="#52616b" stroke-width="3" marker-end="url(#a)"/>
+  <g filter="url(#s)">
+    <rect x="630" y="140" width="350" height="120" rx="12" fill="#ffffff" stroke="#b03a2e" stroke-width="2"/>
+    <text x="654" y="174" font-size="21" font-weight="700" fill="#12263a">Redis</text>
+    <text x="654" y="201" font-size="15" fill="#52616b">Hash: balance · TTL 5 min</text>
+    <text x="654" y="226" font-size="15" font-weight="600" fill="#b03a2e">P99 0.265 ms · 6,424 QPS</text>
+    <text x="654" y="249" font-size="13" fill="#52616b">primary serving cache</text>
+  </g>
+  <line x1="980" y1="200" x2="1064" y2="200" stroke="#52616b" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#a)"/>
+  <g filter="url(#s)">
+    <rect x="1070" y="140" width="470" height="120" rx="12" fill="#ffffff" stroke="#d8d2c4" stroke-dasharray="8 6"/>
+    <text x="1094" y="174" font-size="20" font-weight="700" fill="#12263a">PostgreSQL — fallback</text>
+    <text x="1094" y="201" font-size="15" fill="#52616b">Authoritative balance from latest ledger row</text>
+    <text x="1094" y="226" font-size="15" font-weight="600" fill="#0f5c5c">P99 0.553 ms · 2,534 QPS</text>
+    <text x="1094" y="249" font-size="13" fill="#52616b">used on cache miss or invalidation</text>
+  </g>
+
+  <!-- Lane 2 -->
+  <g filter="url(#s)">
+    <rect x="60" y="300" width="480" height="150" rx="12" fill="#ffffff" stroke="#d8d2c4"/>
+    <rect x="60" y="300" width="7" height="150" rx="3" fill="#6b4fa0"/>
+    <text x="84" y="335" font-size="20" font-weight="700" fill="#12263a">P2 · Last 50 transactions</text>
+    <text x="84" y="365" font-size="15" fill="#52616b">WHERE account_id = ? ORDER BY timestamp DESC</text>
+    <text x="84" y="390" font-size="15" fill="#52616b">LIMIT 50</text>
+    <text x="84" y="423" font-size="14" font-style="italic" fill="#52616b">mobile feed; partition-local ordered slice</text>
+  </g>
+  <line x1="540" y1="375" x2="624" y2="375" stroke="#52616b" stroke-width="3" marker-end="url(#a)"/>
+  <g filter="url(#s)">
+    <rect x="630" y="315" width="350" height="120" rx="12" fill="#ffffff" stroke="#6b4fa0" stroke-width="2"/>
+    <text x="654" y="349" font-size="21" font-weight="700" fill="#12263a">ScyllaDB</text>
+    <text x="654" y="376" font-size="15" fill="#52616b">Partition: account_id</text>
+    <text x="654" y="401" font-size="15" font-weight="600" fill="#6b4fa0">not measured on this host</text>
+    <text x="654" y="424" font-size="13" fill="#52616b">production primary for horizontal scale</text>
+  </g>
+  <line x1="980" y1="375" x2="1064" y2="375" stroke="#52616b" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#a)"/>
+  <g filter="url(#s)">
+    <rect x="1070" y="315" width="470" height="120" rx="12" fill="#ffffff" stroke="#d8d2c4" stroke-dasharray="8 6"/>
+    <text x="1094" y="349" font-size="20" font-weight="700" fill="#12263a">Redis / PostgreSQL — measured</text>
+    <text x="1094" y="376" font-size="15" fill="#52616b">Redis sorted set (hot 50) · PG composite index</text>
+    <text x="1094" y="401" font-size="15" font-weight="600" fill="#0f5c5c">P99 0.675 / 0.618 ms</text>
+    <text x="1094" y="424" font-size="13" fill="#52616b">both adequate at 100k rows; Scylla wins at scale</text>
+  </g>
+
+  <!-- Lane 3 -->
+  <g filter="url(#s)">
+    <rect x="60" y="475" width="480" height="150" rx="12" fill="#ffffff" stroke="#d8d2c4"/>
+    <rect x="60" y="475" width="7" height="150" rx="3" fill="#c9a227"/>
+    <text x="84" y="510" font-size="20" font-weight="700" fill="#12263a">P3 · Monthly totals</text>
+    <text x="84" y="540" font-size="15" fill="#52616b">SUM(amount), COUNT(*) ... WHERE month = ?</text>
+    <text x="84" y="565" font-size="15" fill="#52616b">plus zakat subtotal</text>
+    <text x="84" y="598" font-size="14" font-style="italic" fill="#52616b">reporting scan; pre-aggregate at ingest</text>
+  </g>
+  <line x1="540" y1="550" x2="624" y2="550" stroke="#52616b" stroke-width="3" marker-end="url(#a)"/>
+  <g filter="url(#s)">
+    <rect x="630" y="490" width="350" height="120" rx="12" fill="#ffffff" stroke="#c9a227" stroke-width="2"/>
+    <text x="654" y="524" font-size="21" font-weight="700" fill="#12263a">ClickHouse MV</text>
+    <text x="654" y="551" font-size="15" fill="#52616b">SummingMergeTree by month</text>
+    <text x="654" y="576" font-size="15" font-weight="600" fill="#b08a1e">P99 30.014 ms · 51 QPS</text>
+    <text x="654" y="599" font-size="13" fill="#52616b">includes WSL2 + HTTP round trip</text>
+  </g>
+  <line x1="980" y1="550" x2="1064" y2="550" stroke="#52616b" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#a)"/>
+  <g filter="url(#s)">
+    <rect x="1070" y="490" width="470" height="120" rx="12" fill="#ffffff" stroke="#d8d2c4" stroke-dasharray="8 6"/>
+    <text x="1094" y="524" font-size="20" font-weight="700" fill="#12263a">PostgreSQL — fallback</text>
+    <text x="1094" y="551" font-size="15" fill="#52616b">Runtime aggregation over 100k in-memory rows</text>
+    <text x="1094" y="576" font-size="15" font-weight="600" fill="#0f5c5c">P99 6.493 ms · 210 QPS</text>
+    <text x="1094" y="599" font-size="13" fill="#52616b">faster at lab scale; ClickHouse wins at 10M+</text>
+  </g>
+
+  <!-- Lane 4 -->
+  <g filter="url(#s)">
+    <rect x="60" y="650" width="480" height="150" rx="12" fill="#ffffff" stroke="#d8d2c4"/>
+    <rect x="60" y="650" width="7" height="150" rx="3" fill="#2b6cb0"/>
+    <text x="84" y="685" font-size="20" font-weight="700" fill="#12263a">P4 · Description contains “zakat”</text>
+    <text x="84" y="715" font-size="15" fill="#52616b">MATCH(description, 'zakat') / ILIKE '%zakat%'</text>
+    <text x="84" y="740" font-size="15" fill="#52616b">COUNT(*) or ranked hits</text>
+    <text x="84" y="773" font-size="14" font-style="italic" fill="#52616b">linguistic search; inverted index required</text>
+  </g>
+  <line x1="540" y1="725" x2="624" y2="725" stroke="#52616b" stroke-width="3" marker-end="url(#a)"/>
+  <g filter="url(#s)">
+    <rect x="630" y="665" width="350" height="120" rx="12" fill="#ffffff" stroke="#2b6cb0" stroke-width="2"/>
+    <text x="654" y="699" font-size="21" font-weight="700" fill="#12263a">OpenSearch</text>
+    <text x="654" y="726" font-size="15" fill="#52616b">Indonesian analyzer · inverted index</text>
+    <text x="654" y="751" font-size="15" font-weight="600" fill="#2b6cb0">P99 9.320 ms · 152 QPS</text>
+    <text x="654" y="774" font-size="13" fill="#52616b">relevance + horizontal scale</text>
+  </g>
+  <line x1="980" y1="725" x2="1064" y2="725" stroke="#52616b" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#a)"/>
+  <g filter="url(#s)">
+    <rect x="1070" y="665" width="470" height="120" rx="12" fill="#ffffff" stroke="#d8d2c4" stroke-dasharray="8 6"/>
+    <text x="1094" y="699" font-size="20" font-weight="700" fill="#12263a">PostgreSQL GIN — fallback</text>
+    <text x="1094" y="726" font-size="15" fill="#52616b">to_tsvector('simple', description)</text>
+    <text x="1094" y="751" font-size="15" font-weight="600" fill="#0f5c5c">P99 5.692 ms · 282 QPS</text>
+    <text x="1094" y="774" font-size="13" fill="#52616b">faster at 100k; no Indonesian stemmer installed</text>
+  </g>
+
+  <rect x="60" y="832" width="1480" height="62" rx="10" fill="#ffffff" stroke="#d8d2c4"/>
+  <text x="84" y="858" font-size="15" fill="#52616b"><tspan font-weight="700" fill="#12263a">Reading the chart:</tspan> solid = measured primary; dashed = measured fallback or architectural alternative.</text>
+  <text x="84" y="880" font-size="15" fill="#52616b">P99 from 200 sequential runs (heavy fallbacks: 5) · single-node localhost, 3.7 GB RAM · compare fit, not production SLAs.</text>
+
+  <rect x="0" y="905" width="1600" height="15" fill="#0f5c5c"/>
+</svg>
+</body>
+</html>

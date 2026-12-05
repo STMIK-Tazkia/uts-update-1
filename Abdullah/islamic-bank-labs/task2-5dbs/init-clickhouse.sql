@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS islamic_bank.accounts
     currency         FixedString(3),
     status           LowCardinality(String),
     opening_date     Date,
-    sharia_compliant UInt8,
+    sharia_compliant Bool,
     metadata         String
 )
 ENGINE = ReplacingMergeTree()

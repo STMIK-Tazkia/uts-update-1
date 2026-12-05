@@ -105,6 +105,9 @@ services:
     networks: [lab]
 
   clickhouse:
+    # The local measurements used a 26.12 dev build via HTTP in WSL2; the
+    # compose stack pins the 24.3 LTS line for reproducibility. The SQL schema
+    # is compatible with both.
     image: clickhouse/clickhouse-server:24.3-alpine
     container_name: islamic-bank-clickhouse
     ports:
@@ -126,7 +129,8 @@ services:
     networks: [lab]
 
   opensearch:
-    image: opensearchproject/opensearch:2.11.0
+    # 2.19.1 is the version used for the measured lab run.
+    image: opensearchproject/opensearch:2.19.1
     container_name: islamic-bank-opensearch
     environment:
       discovery.type: single-node
@@ -178,12 +182,9 @@ services:
       OPENSEARCH_HOST: opensearch
       OPENSEARCH_PORT: "9200"
       PYTHONUNBUFFERED: "1"
-    depends_on:
-      postgres: { condition: service_healthy }
-      redis: { condition: service_healthy }
-      scylla: { condition: service_healthy }
-      clickhouse: { condition: service_healthy }
-      opensearch: { condition: service_healthy }
+    # Intentionally no depends_on: start only the stores you intend to measure
+    # (for example on an 8 GB host) and then run the loader with --db. When the
+    # full stack is wanted, `up -d --wait` has already made every store healthy.
     profiles: ["tools"]
     networks: [lab]
 

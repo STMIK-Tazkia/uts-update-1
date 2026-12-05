@@ -1,0 +1,21 @@
+{
+  "timestamp": "2026-12-05T23:35:21",
+  "accounts_file": "task2-5dbs\\generated_data\\accounts.csv",
+  "transactions_file": "task2-5dbs\\generated_data\\transactions.csv",
+  "limit": 0,
+  "redis_limit": 1000000,
+  "results": [
+    {
+      "db": "ClickHouse",
+      "status": "ok",
+      "accounts": 10000,
+      "accounts_seconds": 2.265,
+      "accounts_rows_per_sec": 4415.5,
+      "transactions": 100000,
+      "transactions_seconds": 4.92,
+      "transactions_rows_per_sec": 20323.8,
+      "method": "HTTP INSERT ... FORMAT CSVWithNames",
+      "wall_seconds": 22.324
+    }
+  ]
+}

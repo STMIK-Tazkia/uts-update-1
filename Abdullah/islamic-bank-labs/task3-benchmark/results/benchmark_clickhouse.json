@@ -1,0 +1,112 @@
+{
+  "meta": {
+    "label": "clickhouse-local",
+    "timestamp": "2026-12-05T16:36:59.175975+00:00",
+    "dataset": {
+      "accounts": 10000,
+      "transactions": 100000,
+      "month": "2024-01-01",
+      "text_query": "zakat"
+    },
+    "config": {
+      "warmup": 50,
+      "runs": 200,
+      "heavy_runs": 5,
+      "include_heavy": false,
+      "force_unsupported": false,
+      "seed": 42,
+      "month": "2024-01-01",
+      "text_query": "zakat",
+      "accounts": 10000,
+      "transactions": 100000,
+      "label": "clickhouse-local",
+      "account_sample_size": 200
+    },
+    "environment": {
+      "python": "3.13.14",
+      "postgres": "localhost",
+      "redis": "localhost:6379",
+      "scylla": "localhost:9042",
+      "clickhouse": "localhost:8123 (HTTP)",
+      "opensearch": "localhost:9200"
+    }
+  },
+  "results": [
+    {
+      "db": "ClickHouse",
+      "pattern": "point",
+      "status": "ok",
+      "p50_ms": 32.02,
+      "p95_ms": 48.717,
+      "p99_ms": 125.092,
+      "mean_ms": 48.357,
+      "std_ms": 146.597,
+      "min_ms": 22.959,
+      "max_ms": 1712.328,
+      "qps": 20.68,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 9.6717,
+      "note": ""
+    },
+    {
+      "db": "ClickHouse",
+      "pattern": "range",
+      "status": "ok",
+      "p50_ms": 51.816,
+      "p95_ms": 77.813,
+      "p99_ms": 105.515,
+      "mean_ms": 55.203,
+      "std_ms": 11.796,
+      "min_ms": 39.54,
+      "max_ms": 129.753,
+      "qps": 18.11,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 11.041,
+      "note": ""
+    },
+    {
+      "db": "ClickHouse",
+      "pattern": "aggregation",
+      "status": "ok",
+      "p50_ms": 13.487,
+      "p95_ms": 19.426,
+      "p99_ms": 30.014,
+      "mean_ms": 19.535,
+      "std_ms": 84.86,
+      "min_ms": 8.436,
+      "max_ms": 1212.6,
+      "qps": 51.19,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 3.9073,
+      "note": ""
+    },
+    {
+      "db": "ClickHouse",
+      "pattern": "fulltext",
+      "status": "ok",
+      "p50_ms": 38.284,
+      "p95_ms": 76.542,
+      "p99_ms": 121.306,
+      "mean_ms": 45.431,
+      "std_ms": 18.144,
+      "min_ms": 29.136,
+      "max_ms": 131.064,
+      "qps": 22.01,
+      "warmup_runs": 50,
+      "measure_runs": 200,
+      "successes": 200,
+      "errors": 0,
+      "total_time_s": 9.0866,
+      "note": ""
+    }
+  ]
+}

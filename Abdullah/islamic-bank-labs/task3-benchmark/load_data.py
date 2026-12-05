@@ -220,8 +220,8 @@ def load_clickhouse(accounts: Path, transactions: Path, limit: int, truncate: bo
         start = time.perf_counter()
         _clickhouse_http(
             "INSERT INTO islamic_bank.accounts "
-            "(account_id, customer_id, account_type, currency, status, opening_date, sharia_compliant) "
-            "FORMAT CSVWithNames",
+            "(account_id, customer_id, account_type, currency, status, opening_date, "
+            "sharia_compliant, metadata) FORMAT CSVWithNames",
             accounts.read_bytes(),
         )
         account_s = time.perf_counter() - start

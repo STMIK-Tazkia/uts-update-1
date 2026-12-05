@@ -73,9 +73,9 @@ except Exception:  # ImportError, or DependencyException on Python >= 3.12/3.13
     Cluster = None
 
 try:
-    from clickhouse_driver import Client as ClickHouseClient
+    import requests
 except ImportError:  # pragma: no cover
-    ClickHouseClient = None
+    requests = None
 
 try:
     from opensearchpy import OpenSearch
@@ -484,78 +484,94 @@ class ScyllaAdapter(BaseAdapter):
 # ---------------------------------------------------------------------------
 
 class ClickHouseAdapter(BaseAdapter):
+    """ClickHouse over its HTTP interface.
+
+    The native protocol driver hangs against the dev build used in this
+    environment, while the HTTP endpoint is stable. Keep-alive is enabled so
+    the measured latency reflects the server plus one HTTP round trip, not a
+    new TCP/TLS handshake per query. Tables are fully qualified because the
+    HTTP endpoint has no per-session default database.
+    """
+
     name = "ClickHouse"
 
     def __init__(self) -> None:
         super().__init__()
         self.host = env("CLICKHOUSE_HOST", "localhost")
-        self.port = env_int("CLICKHOUSE_PORT", 9000)
+        self.port = env_int("CLICKHOUSE_HTTP_PORT", 8123)
         self.database = env("CLICKHOUSE_DB", "islamic_bank")
         self.user = env("CLICKHOUSE_USER", "default")
         self.password = env("CLICKHOUSE_PASSWORD", "")
+        self.session = None
+        self.url = f"http://{self.host}:{self.port}/"
         self.has_mv = True
 
-    def connect(self) -> bool:
-        if ClickHouseClient is None:
-            print("  ! clickhouse-driver is not installed")
-            return False
-        self.conn = ClickHouseClient(
-            host=self.host, port=self.port, user=self.user,
-            password=self.password, database=self.database,
-            connect_timeout=10, send_receive_timeout=60,
-            settings={"max_execution_time": 60},
+    def _query(self, sql: str) -> Any:
+        response = self.session.post(
+            self.url,
+            params={"query": sql, "default_format": "JSONCompact"},
+            auth=(self.user, self.password),
+            timeout=120,
         )
-        self.conn.execute("SELECT 1")
-        # The materialized view is optional; raw aggregation remains possible.
-        rows = self.conn.execute(
+        response.raise_for_status()
+        return response.json().get("data", [])
+
+    def connect(self) -> bool:
+        if requests is None:
+            print("  ! requests is not installed")
+            return False
+        self.session = requests.Session()
+        self.session.headers.update({"Connection": "keep-alive"})
+        self._query("SELECT 1")
+        rows = self._query(
             "SELECT count() FROM system.tables "
-            "WHERE database = %(db)s AND name = 'mv_monthly_totals'",
-            {"db": self.database},
+            f"WHERE database = '{self.database}' AND name = 'mv_monthly_totals'"
         )
         self.has_mv = bool(rows and rows[0][0])
         self.connected = True
         return True
 
     def close(self) -> None:
-        if self.conn:
-            self.conn.disconnect()
-            self.conn = None
+        if self.session:
+            self.session.close()
+            self.session = None
             self.connected = False
 
     def point(self, account_id: str) -> Any:
-        return self.conn.execute(
-            "SELECT balance_after, timestamp FROM transactions "
-            "WHERE account_id = %(account_id)s "
-            "ORDER BY timestamp DESC LIMIT 1",
-            {"account_id": account_id},
+        return self._query(
+            "SELECT balance_after, timestamp FROM "
+            f"{self.database}.transactions WHERE account_id = '{account_id}' "
+            "ORDER BY timestamp DESC LIMIT 1"
         )
 
     def range(self, account_id: str) -> Any:
-        return self.conn.execute(
-            "SELECT txn_id, amount, txn_type, description, timestamp "
-            "FROM transactions WHERE account_id = %(account_id)s "
-            "ORDER BY timestamp DESC LIMIT 50",
-            {"account_id": account_id},
+        return self._query(
+            "SELECT txn_id, amount, txn_type, description, timestamp FROM "
+            f"{self.database}.transactions WHERE account_id = '{account_id}' "
+            "ORDER BY timestamp DESC LIMIT 50"
         )
 
     def aggregation(self, month_start: datetime, month_end: datetime) -> Any:
+        start = month_start.strftime("%Y-%m-%d %H:%M:%S")
+        end = month_end.strftime("%Y-%m-%d %H:%M:%S")
         if self.has_mv:
-            return self.conn.execute(
+            return self._query(
                 "SELECT sum(txn_count), sum(total_amount), sum(zakat_amount) "
-                "FROM mv_monthly_totals WHERE month = toDate(%(month)s)",
-                {"month": month_start.date().isoformat()},
+                f"FROM {self.database}.mv_monthly_totals "
+                f"WHERE month = toDate('{month_start.date().isoformat()}')"
             )
-        return self.conn.execute(
+        return self._query(
             "SELECT count(), sum(amount), sumIf(amount, txn_type = 'zakat') "
-            "FROM transactions WHERE timestamp >= %(start)s AND timestamp < %(end)s",
-            {"start": month_start, "end": month_end},
+            f"FROM {self.database}.transactions "
+            f"WHERE timestamp >= '{start}' AND timestamp < '{end}'"
         )
 
     def fulltext(self, query: str) -> Any:
         # ClickHouse has no inverted index; ILIKE is a column scan.
-        return self.conn.execute(
-            "SELECT count() FROM transactions WHERE description ILIKE %(needle)s",
-            {"needle": f"%{query}%"},
+        needle = query.replace("'", "\\'")
+        return self._query(
+            "SELECT count() FROM "
+            f"{self.database}.transactions WHERE description ILIKE '%{needle}%'"
         )
 
 
@@ -932,7 +948,7 @@ def main() -> int:
                 "postgres": env("POSTGRES_HOST", "localhost"),
                 "redis": f"{env('REDIS_HOST', 'localhost')}:{env_int('REDIS_PORT', 6379)}",
                 "scylla": f"{env('SCYLLA_HOST', 'localhost')}:{env_int('SCYLLA_PORT', 9042)}",
-                "clickhouse": f"{env('CLICKHOUSE_HOST', 'localhost')}:{env_int('CLICKHOUSE_PORT', 9000)}",
+                "clickhouse": f"{env('CLICKHOUSE_HOST', 'localhost')}:{env_int('CLICKHOUSE_HTTP_PORT', 8123)} (HTTP)",
                 "opensearch": f"{env('OPENSEARCH_HOST', 'localhost')}:{env_int('OPENSEARCH_PORT', 9200)}",
             },
         },

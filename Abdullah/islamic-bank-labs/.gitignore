@@ -1,6 +1,5 @@
 # Local runtime / downloaded binaries (never commit)
 task1-hashchain/bin/
-task1-hashchain/output_immudb.log
 
 # Generated datasets are reproducible from generate_data.py
 task2-5dbs/generated_data/
@@ -12,6 +11,9 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+
+# Local PDF QA previews (regenerate with reports/render_pdf_pages.py)
+reports/preview/
 
 # Editor / OS
 .DS_Store

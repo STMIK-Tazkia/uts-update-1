@@ -1,0 +1,1333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Polyglot Persistence Design for Digital Islamic Bank</title>
+<style>
+
+@page {
+  size: A4;
+  margin: 17mm 15mm 17mm 15mm;
+}
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body {
+  margin: 0;
+  color: #1d2b33;
+  font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  font-size: 10.2pt;
+  line-height: 1.52;
+}
+.cover {
+  height: 260mm;
+  margin: 0;
+  padding: 30mm 24mm 24mm 24mm;
+  background: #0e3434;
+  color: #f7f4ea;
+  page-break-after: always;
+  position: relative;
+  overflow: hidden;
+}
+.cover:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 85% 12%, rgba(201,162,39,0.22), transparent 32%),
+    radial-gradient(circle at 10% 90%, rgba(43,108,176,0.20), transparent 36%);
+}
+.cover:after {
+  content: "";
+  position: absolute;
+  left: 24mm;
+  right: 24mm;
+  bottom: 22mm;
+  height: 2px;
+  background: linear-gradient(90deg, #c9a227, rgba(201,162,39,0.05));
+}
+.cover > * { position: relative; z-index: 1; }
+.cover .eyebrow {
+  font-size: 9pt;
+  letter-spacing: 2.2px;
+  font-weight: 700;
+  color: #d9bb58;
+  text-transform: uppercase;
+}
+.cover h1 {
+  margin: 16mm 0 4mm 0;
+  font-size: 34pt;
+  line-height: 1.08;
+  letter-spacing: -0.5px;
+  color: #ffffff;
+  max-width: 145mm;
+}
+.cover .subtitle {
+  margin: 0 0 18mm 0;
+  font-size: 14pt;
+  line-height: 1.35;
+  color: #d7e2df;
+  max-width: 140mm;
+}
+.cover .meta {
+  border-top: 1px solid rgba(255,255,255,0.22);
+  padding-top: 7mm;
+  display: grid;
+  grid-template-columns: 34mm 1fr;
+  row-gap: 3.2mm;
+  font-size: 9.5pt;
+}
+.cover .meta dt { color: #9fb7b1; font-weight: 600; }
+.cover .meta dd { margin: 0; color: #ffffff; }
+.cover .stats {
+  margin-top: 16mm;
+  display: flex;
+  gap: 10mm;
+}
+.cover .stat {
+  flex: 1;
+  padding: 5mm 5mm 4mm 5mm;
+  border: 1px solid rgba(255,255,255,0.20);
+  border-top: 2px solid #c9a227;
+  background: rgba(255,255,255,0.04);
+}
+.cover .stat strong {
+  display: block;
+  font-size: 20pt;
+  line-height: 1.1;
+  color: #ffffff;
+}
+.cover .stat span {
+  display: block;
+  margin-top: 1.5mm;
+  font-size: 8.5pt;
+  color: #b9cdc7;
+}
+.cover .footnote {
+  position: absolute;
+  left: 24mm;
+  right: 24mm;
+  bottom: 13mm;
+  font-size: 8pt;
+  color: #9fb7b1;
+  z-index: 1;
+}
+.report { max-width: 100%; }
+.page-break { page-break-before: always; height: 0; margin: 0; padding: 0; }
+h1, h2, h3, h4 {
+  color: #103b3b;
+  line-height: 1.22;
+  page-break-after: avoid;
+}
+h1 {
+  font-size: 21pt;
+  margin: 0 0 5mm 0;
+  padding-bottom: 3mm;
+  border-bottom: 2px solid #c9a227;
+}
+h2 {
+  font-size: 15pt;
+  margin: 9mm 0 3.5mm 0;
+}
+h3 {
+  font-size: 11.8pt;
+  margin: 6mm 0 2.5mm 0;
+}
+h4 { font-size: 10.6pt; margin: 4mm 0 2mm 0; }
+p { margin: 0 0 2.7mm 0; text-align: justify; }
+ul, ol { margin: 0 0 3mm 0; padding-left: 6mm; }
+li { margin-bottom: 1.1mm; }
+a { color: #1f5f8b; text-decoration: none; }
+strong { color: #102f2f; }
+hr {
+  border: 0;
+  border-top: 1px solid #d9d3c5;
+  margin: 5mm 0;
+}
+blockquote {
+  margin: 4mm 0;
+  padding: 3.5mm 5mm;
+  border-left: 3px solid #c9a227;
+  background: #faf7ee;
+  color: #3f4b4b;
+}
+blockquote p:last-child { margin-bottom: 0; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 3mm 0 5mm 0;
+  font-size: 8.4pt;
+  line-height: 1.34;
+  page-break-inside: auto;
+}
+thead { display: table-header-group; }
+tr { page-break-inside: avoid; }
+th {
+  background: #103b3b;
+  color: #ffffff;
+  text-align: left;
+  font-weight: 600;
+  padding: 2.2mm 2mm;
+  border: 1px solid #103b3b;
+  vertical-align: bottom;
+}
+td {
+  padding: 1.9mm 2mm;
+  border: 1px solid #d9d3c5;
+  vertical-align: top;
+}
+tbody tr:nth-child(even) td { background: #faf8f1; }
+td code, th code { font-size: 7.8pt; }
+code {
+  font-family: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  font-size: 8.6pt;
+  background: #f2efe6;
+  padding: 0.2mm 1mm;
+  border-radius: 1.2mm;
+  word-break: break-word;
+}
+pre {
+  margin: 3mm 0 4mm 0;
+  padding: 3.2mm 4mm;
+  background: #f6f3ea;
+  border: 1px solid #e2dccd;
+  border-left: 3px solid #0f5c5c;
+  border-radius: 1.5mm;
+  font-size: 7.9pt;
+  line-height: 1.38;
+  white-space: pre-wrap;
+  word-break: break-word;
+  page-break-inside: avoid;
+}
+pre code {
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+  border-radius: 0;
+}
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 4mm auto 2mm auto;
+}
+p > em:only-child {
+  display: block;
+  text-align: center;
+  color: #5d6b6b;
+  font-size: 8.8pt;
+  margin-bottom: 4mm;
+}
+.toc, .toc ul { list-style: none; padding-left: 0; }
+.toc ul ul { padding-left: 5mm; }
+.toc a { color: #1f5f8b; }
+.toc > ul > li { margin-top: 1.6mm; font-weight: 600; }
+.toc ul ul li { font-weight: 400; margin-top: 0.8mm; }
+
+pre { line-height: 125%; }
+td.linenos .normal { color: #666666; background-color: transparent; padding-left: 5px; padding-right: 5px; }
+span.linenos { color: #666666; background-color: transparent; padding-left: 5px; padding-right: 5px; }
+td.linenos .special { color: #000000; background-color: #ffffc0; padding-left: 5px; padding-right: 5px; }
+span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 5px; padding-right: 5px; }
+.highlight .hll { background-color: #ffffcc }
+.highlight { background: #f0f0f0; }
+.highlight .c { color: #60A0B0; font-style: italic } /* Comment */
+.highlight .err { border: 1px solid #F00 } /* Error */
+.highlight .k { color: #007020; font-weight: bold } /* Keyword */
+.highlight .o { color: #666 } /* Operator */
+.highlight .ch { color: #60A0B0; font-style: italic } /* Comment.Hashbang */
+.highlight .cm { color: #60A0B0; font-style: italic } /* Comment.Multiline */
+.highlight .cp { color: #007020 } /* Comment.Preproc */
+.highlight .cpf { color: #60A0B0; font-style: italic } /* Comment.PreprocFile */
+.highlight .c1 { color: #60A0B0; font-style: italic } /* Comment.Single */
+.highlight .cs { color: #60A0B0; background-color: #FFF0F0 } /* Comment.Special */
+.highlight .gd { color: #A00000 } /* Generic.Deleted */
+.highlight .ge { font-style: italic } /* Generic.Emph */
+.highlight .ges { font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+.highlight .gr { color: #F00 } /* Generic.Error */
+.highlight .gh { color: #000080; font-weight: bold } /* Generic.Heading */
+.highlight .gi { color: #00A000 } /* Generic.Inserted */
+.highlight .go { color: #888 } /* Generic.Output */
+.highlight .gp { color: #C65D09; font-weight: bold } /* Generic.Prompt */
+.highlight .gs { font-weight: bold } /* Generic.Strong */
+.highlight .gu { color: #800080; font-weight: bold } /* Generic.Subheading */
+.highlight .gt { color: #04D } /* Generic.Traceback */
+.highlight .kc { color: #007020; font-weight: bold } /* Keyword.Constant */
+.highlight .kd { color: #007020; font-weight: bold } /* Keyword.Declaration */
+.highlight .kn { color: #007020; font-weight: bold } /* Keyword.Namespace */
+.highlight .kp { color: #007020 } /* Keyword.Pseudo */
+.highlight .kr { color: #007020; font-weight: bold } /* Keyword.Reserved */
+.highlight .kt { color: #902000 } /* Keyword.Type */
+.highlight .m { color: #40A070 } /* Literal.Number */
+.highlight .s { color: #4070A0 } /* Literal.String */
+.highlight .na { color: #4070A0 } /* Name.Attribute */
+.highlight .nb { color: #007020 } /* Name.Builtin */
+.highlight .nc { color: #0E84B5; font-weight: bold } /* Name.Class */
+.highlight .no { color: #60ADD5 } /* Name.Constant */
+.highlight .nd { color: #555; font-weight: bold } /* Name.Decorator */
+.highlight .ni { color: #D55537; font-weight: bold } /* Name.Entity */
+.highlight .ne { color: #007020 } /* Name.Exception */
+.highlight .nf { color: #06287E } /* Name.Function */
+.highlight .nl { color: #002070; font-weight: bold } /* Name.Label */
+.highlight .nn { color: #0E84B5; font-weight: bold } /* Name.Namespace */
+.highlight .nt { color: #062873; font-weight: bold } /* Name.Tag */
+.highlight .nv { color: #BB60D5 } /* Name.Variable */
+.highlight .ow { color: #007020; font-weight: bold } /* Operator.Word */
+.highlight .w { color: #BBB } /* Text.Whitespace */
+.highlight .mb { color: #40A070 } /* Literal.Number.Bin */
+.highlight .mf { color: #40A070 } /* Literal.Number.Float */
+.highlight .mh { color: #40A070 } /* Literal.Number.Hex */
+.highlight .mi { color: #40A070 } /* Literal.Number.Integer */
+.highlight .mo { color: #40A070 } /* Literal.Number.Oct */
+.highlight .sa { color: #4070A0 } /* Literal.String.Affix */
+.highlight .sb { color: #4070A0 } /* Literal.String.Backtick */
+.highlight .sc { color: #4070A0 } /* Literal.String.Char */
+.highlight .dl { color: #4070A0 } /* Literal.String.Delimiter */
+.highlight .sd { color: #4070A0; font-style: italic } /* Literal.String.Doc */
+.highlight .s2 { color: #4070A0 } /* Literal.String.Double */
+.highlight .se { color: #4070A0; font-weight: bold } /* Literal.String.Escape */
+.highlight .sh { color: #4070A0 } /* Literal.String.Heredoc */
+.highlight .si { color: #70A0D0; font-style: italic } /* Literal.String.Interpol */
+.highlight .sx { color: #C65D09 } /* Literal.String.Other */
+.highlight .sr { color: #235388 } /* Literal.String.Regex */
+.highlight .s1 { color: #4070A0 } /* Literal.String.Single */
+.highlight .ss { color: #517918 } /* Literal.String.Symbol */
+.highlight .bp { color: #007020 } /* Name.Builtin.Pseudo */
+.highlight .fm { color: #06287E } /* Name.Function.Magic */
+.highlight .vc { color: #BB60D5 } /* Name.Variable.Class */
+.highlight .vg { color: #BB60D5 } /* Name.Variable.Global */
+.highlight .vi { color: #BB60D5 } /* Name.Variable.Instance */
+.highlight .vm { color: #BB60D5 } /* Name.Variable.Magic */
+.highlight .il { color: #40A070 } /* Literal.Number.Integer.Long */
+</style>
+</head>
+<body>
+<section class="cover">
+  <div class="eyebrow">ARCHITECTURE DECISION RECORD</div>
+  <h1>Polyglot Persistence Design for Digital Islamic Bank</h1>
+  <p class="subtitle">Source-of-truth ledger, cryptographic audit, and rebuildable serving stores</p>
+  <dl class="meta">
+    <dt>Document</dt><dd>Polyglot persistence design</dd>
+<dt>Version</dt><dd>1.1</dd>
+<dt>Author</dt><dd>Abdullah</dd>
+<dt>Date</dt><dd>6 December 2026</dd>
+<dt>Classification</dt><dd>Architecture decision record</dd>
+  </dl>
+  <div class="stats">
+    <div class="stat"><strong>2</strong><span>source-of-truth stores</span></div><div class="stat"><strong>4</strong><span>rebuildable serving stores</span></div><div class="stat"><strong>4</strong><span>access patterns mapped</span></div>
+  </div>
+  <div class="footnote">Prepared for the UTS polyglot-persistence assignment · diagrams and measured results included.</div>
+</section>
+<main class="report">
+<h2>1. Executive Summary</h2>
+<p>This document defines the polyglot persistence architecture for a digital Islamic bank serving Indonesian customers. The architecture separates <strong>Source of Truth</strong> stores (immutable, auditable, regulatory-compliant) from <strong>Derived Stores</strong> (rebuildable, purpose-optimized for specific access patterns).</p>
+<p><strong>Core Principle</strong>: <em>No single database excels at all access patterns. The right tool for each job, with guaranteed rebuildability.</em></p>
+<hr />
+<h2>2. Architecture Overview</h2>
+<p><img alt="Polyglot persistence architecture" src="reports/assets/architecture.png" /></p>
+<p><em>Figure 1 — Source-of-truth stores (PostgreSQL and immudb), the Debezium/Kafka change log, and the four rebuildable serving stores. Solid arrows are the write/CDC path; the dashed arrow is the contract-audit path.</em></p>
+<p>The architecture separates two concerns that are often conflated:</p>
+<ol>
+<li><strong>Correctness and evidence.</strong> PostgreSQL owns the ledger, accounts, contracts and Sharia constraints. immudb owns cryptographic evidence for contract versions, KYC document hashes and periodic ledger checkpoints. Neither is a cache; losing either is a data-loss event.</li>
+<li><strong>Query shape and scale.</strong> Redis, ScyllaDB, ClickHouse and OpenSearch are projections. They may contain only a subset of the ledger (Redis keeps the hot 50 transactions per account), and every one of them can be rebuilt from PostgreSQL + Kafka without changing the source of truth.</li>
+</ol>
+<p>The pattern router in the API layer is deliberately explicit: a balance read does not accidentally hit OpenSearch, and a text search does not scan ClickHouse. The routing table is part of the API contract, not an afterthought in a generic repository layer.</p>
+<p>A second diagram in <code>LAB_REPORT.md</code> maps each access pattern to its primary and fallback store using the measured P99 values from the lab run.</p>
+<hr />
+<h2>3. Source of Truth Stores</h2>
+<h3>3.1 PostgreSQL 16 — Core Transactional Ledger</h3>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Specification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Role</strong></td>
+<td>System of Record for all financial data</td>
+</tr>
+<tr>
+<td><strong>Consistency</strong></td>
+<td>Strong (ACID), Serializable isolation for ledger</td>
+</tr>
+<tr>
+<td><strong>Schema</strong></td>
+<td>Normalized, FK constraints, CHECK for Sharia rules</td>
+</tr>
+<tr>
+<td><strong>Partitioning</strong></td>
+<td>Monthly range partitions on <code>transactions</code></td>
+</tr>
+<tr>
+<td><strong>Retention</strong></td>
+<td>7 years hot, then archive to S3/Glacier</td>
+</tr>
+<tr>
+<td><strong>HA</strong></td>
+<td>Patroni + synchronous replica (RPO &lt; 1s)</td>
+</tr>
+<tr>
+<td><strong>Backup</strong></td>
+<td>WAL-G continuous + daily pg_basebackup</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Key Tables:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="n">core</span><span class="p">.</span><span class="n">accounts</span><span class="w">           </span><span class="c1">-- 100k accounts, PK=account_id</span>
+<span class="n">core</span><span class="p">.</span><span class="n">transactions</span><span class="w">       </span><span class="c1">-- 10M+ rows, partitioned by month</span>
+<span class="n">core</span><span class="p">.</span><span class="n">ledger_entries</span><span class="w">     </span><span class="c1">-- Double-entry, immutable append-only</span>
+<span class="n">core</span><span class="p">.</span><span class="n">contracts</span><span class="w">          </span><span class="c1">-- Akad versions, append-only</span>
+</code></pre></div>
+
+<p><strong>Sharia Compliance Features:</strong>
+- <code>CHECK</code> constraints enforcing profit-share ratios (e.g., mudharabah 60/40 max)
+- <code>jsonb</code> metadata for fatwa references, zakat categories
+- Trigger-based validation preventing riba transactions</p>
+<hr />
+<h3>3.2 immudb — Tamper-Proof Audit Trail</h3>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Specification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Role</strong></td>
+<td>Cryptographic proof of data integrity for regulators</td>
+</tr>
+<tr>
+<td><strong>Consistency</strong></td>
+<td>Strong (Merkle tree, inclusion proofs on every read)</td>
+</tr>
+<tr>
+<td><strong>Data Model</strong></td>
+<td>Key-Value with <code>verifiedSet</code>/<code>verifiedGet</code></td>
+</tr>
+<tr>
+<td><strong>Stored Data</strong></td>
+<td>Contract versions, ledger checkpoints, KYC hashes</td>
+</tr>
+<tr>
+<td><strong>Verification</strong></td>
+<td>Continuous: <code>verifiedGet</code> on read; Periodic: full tree audit</td>
+</tr>
+<tr>
+<td><strong>Retention</strong></td>
+<td>Indefinite (immutable)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Stored Keys:</strong></p>
+<div class="highlight"><pre><span></span><code>akad:{contract_id}           → Full contract JSON (all versions via history)
+ledger:checkpoint:{date}     → Merkle root of daily ledger hash
+kyc:hash:{customer_id}       → SHA-256 of KYC document
+audit:regulator:{report_id}  → Signed regulatory submission
+</code></pre></div>
+
+<p><strong>API Guarantees:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Every read includes cryptographic proof</span>
+<span class="n">entry</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">verifiedGet</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">entry</span><span class="o">.</span><span class="n">verified</span> <span class="o">==</span> <span class="kc">True</span>  <span class="c1"># Inclusion proof validated</span>
+
+<span class="c1"># Historical audit</span>
+<span class="n">history</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">history</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>  <span class="c1"># All versions with timestamps</span>
+</code></pre></div>
+
+<hr />
+<h2>4. Derived Stores (Rebuildable)</h2>
+<h3>4.1 Redis 7 — Real-Time Cache &amp; Session Store</h3>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Specification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Role</strong></td>
+<td>Sub-ms balance lookups, session management, rate limiting</td>
+</tr>
+<tr>
+<td><strong>Data Model</strong></td>
+<td>Hash (balances), Sorted Set (recent txns), String (sessions)</td>
+</tr>
+<tr>
+<td><strong>TTL</strong></td>
+<td>Balances: 5 min (refreshed on write), Sessions: 24h</td>
+</tr>
+<tr>
+<td><strong>Eviction</strong></td>
+<td><code>allkeys-lru</code> (max 1GB)</td>
+</tr>
+<tr>
+<td><strong>Persistence</strong></td>
+<td>AOF every 1s (non-critical, rebuildable)</td>
+</tr>
+<tr>
+<td><strong>Rebuild Source</strong></td>
+<td>PostgreSQL <code>core.v_current_balances</code> + recent transactions</td>
+</tr>
+</tbody>
+</table>
+<p>The lab measured Redis 5.0.14.1, the Windows port available on the test host; the production design targets Redis 7. The data structures and access paths in this section are unchanged between the two versions.</p>
+<p><strong>Key Structures:</strong></p>
+<div class="highlight"><pre><span></span><code># Current balance (updated via CDC on every transaction)
+HSET balance:ACC000001 current_balance 125000000 last_updated &quot;2024-01-15T10:30:00Z&quot;
+
+# Last 50 transactions per account (Sorted Set by timestamp ms)
+ZADD txns:ACC000001 1705312200000 &#39;{&quot;txn_id&quot;:&quot;TXN0000001234&quot;,&quot;amount&quot;:500000,&quot;type&quot;:&quot;payment&quot;}&#39;
+
+# Customer session
+SET session:abc123 &#39;{&quot;customer_id&quot;:&quot;CUST001&quot;,&quot;accounts&quot;:[&quot;ACC000001&quot;],&quot;login_time&quot;:1705312200}&#39; EX 86400
+</code></pre></div>
+
+<p><strong>Rebuild Query:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="c1">-- Run nightly or on cache miss</span>
+<span class="k">SELECT</span><span class="w"> </span><span class="n">account_id</span><span class="p">,</span><span class="w"> </span><span class="n">balance_after</span><span class="p">,</span><span class="w"> </span><span class="k">timestamp</span>
+<span class="k">FROM</span><span class="w"> </span><span class="n">core</span><span class="p">.</span><span class="n">v_current_balances</span>
+<span class="k">WHERE</span><span class="w"> </span><span class="n">balance_after</span><span class="w"> </span><span class="k">IS</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">;</span>
+</code></pre></div>
+
+<hr />
+<h3>4.2 ClickHouse 24.3 LTS — OLAP Analytics &amp; Regulatory Reporting</h3>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Specification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Role</strong></td>
+<td>Aggregations, time-series analytics, monthly/quarterly reports</td>
+</tr>
+<tr>
+<td><strong>Data Model</strong></td>
+<td>Denormalized wide table, MergeTree, monthly partitions</td>
+</tr>
+<tr>
+<td><strong>Compression</strong></td>
+<td>Typically 5–10× depending on column cardinality (columnar + dictionary encoding)</td>
+</tr>
+<tr>
+<td><strong>Retention</strong></td>
+<td>7 years hot, 10 years cold (S3)</td>
+</tr>
+<tr>
+<td><strong>Materialized Views</strong></td>
+<td>Pre-aggregated monthly totals, zakat summaries, daily volume</td>
+</tr>
+<tr>
+<td><strong>Rebuild Source</strong></td>
+<td>PostgreSQL via Debezium CDC → Kafka → ClickHouse Kafka Engine</td>
+</tr>
+</tbody>
+</table>
+<p>The lab implementation was measured on a ClickHouse 26.12 dev build because that was the build available for WSL2; the schema below is the same schema used by <code>task2-5dbs/init-clickhouse.sql</code>, including <code>reference_txn_id</code> and <code>sharia_metadata</code>.</p>
+<p><strong>Schema:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="k">CREATE</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">islamic_bank</span><span class="p">.</span><span class="n">transactions</span><span class="w"> </span><span class="p">(</span>
+<span class="w">    </span><span class="n">txn_id</span><span class="w"> </span><span class="n">String</span><span class="p">,</span><span class="w"> </span><span class="n">account_id</span><span class="w"> </span><span class="n">String</span><span class="p">,</span><span class="w"> </span><span class="n">customer_id</span><span class="w"> </span><span class="n">String</span><span class="p">,</span>
+<span class="w">    </span><span class="n">amount</span><span class="w"> </span><span class="nb">Decimal</span><span class="p">(</span><span class="mi">18</span><span class="p">,</span><span class="mi">2</span><span class="p">),</span><span class="w"> </span><span class="n">currency</span><span class="w"> </span><span class="n">FixedString</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span>
+<span class="w">    </span><span class="n">txn_type</span><span class="w"> </span><span class="n">String</span><span class="p">,</span><span class="w"> </span><span class="n">description</span><span class="w"> </span><span class="n">String</span><span class="p">,</span>
+<span class="w">    </span><span class="k">timestamp</span><span class="w"> </span><span class="n">DateTime64</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span><span class="w"> </span><span class="n">merchant</span><span class="w"> </span><span class="n">String</span><span class="p">,</span>
+<span class="w">    </span><span class="n">balance_after</span><span class="w"> </span><span class="nb">Decimal</span><span class="p">(</span><span class="mi">18</span><span class="p">,</span><span class="mi">2</span><span class="p">),</span><span class="w"> </span><span class="n">reference_txn_id</span><span class="w"> </span><span class="n">String</span><span class="p">,</span>
+<span class="w">    </span><span class="n">contract_id</span><span class="w"> </span><span class="n">String</span><span class="p">,</span><span class="w"> </span><span class="n">entry_type</span><span class="w"> </span><span class="n">LowCardinality</span><span class="p">(</span><span class="n">String</span><span class="p">),</span>
+<span class="w">    </span><span class="n">posting_date</span><span class="w"> </span><span class="n">DateTime64</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span><span class="w"> </span><span class="n">sharia_metadata</span><span class="w"> </span><span class="n">String</span>
+<span class="p">)</span><span class="w"> </span><span class="n">ENGINE</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">MergeTree</span><span class="p">()</span>
+<span class="n">PARTITION</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">toYYYYMM</span><span class="p">(</span><span class="k">timestamp</span><span class="p">)</span>
+<span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="p">(</span><span class="n">account_id</span><span class="p">,</span><span class="w"> </span><span class="k">timestamp</span><span class="p">);</span>
+</code></pre></div>
+
+<p><strong>Materialized Views (Auto-maintained):</strong></p>
+<div class="highlight"><pre><span></span><code><span class="c1">-- Monthly totals used by the P3 benchmark query.</span>
+<span class="k">CREATE</span><span class="w"> </span><span class="n">MATERIALIZED</span><span class="w"> </span><span class="k">VIEW</span><span class="w"> </span><span class="n">islamic_bank</span><span class="p">.</span><span class="n">mv_monthly_totals</span>
+<span class="n">ENGINE</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SummingMergeTree</span><span class="p">()</span>
+<span class="n">PARTITION</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">toYYYYMM</span><span class="p">(</span><span class="k">month</span><span class="p">)</span>
+<span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="k">month</span>
+<span class="k">AS</span><span class="w"> </span><span class="k">SELECT</span><span class="w"> </span><span class="n">toStartOfMonth</span><span class="p">(</span><span class="k">timestamp</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="k">month</span><span class="p">,</span>
+<span class="w">    </span><span class="k">count</span><span class="p">()</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">txn_count</span><span class="p">,</span>
+<span class="w">    </span><span class="k">sum</span><span class="p">(</span><span class="n">amount</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">total_amount</span><span class="p">,</span>
+<span class="w">    </span><span class="n">sumIf</span><span class="p">(</span><span class="n">amount</span><span class="p">,</span><span class="w"> </span><span class="n">txn_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;zakat&#39;</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">zakat_amount</span>
+<span class="k">FROM</span><span class="w"> </span><span class="n">islamic_bank</span><span class="p">.</span><span class="n">transactions</span><span class="w"> </span><span class="k">GROUP</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="k">month</span><span class="p">;</span>
+
+<span class="c1">-- Zakat aggregation by category for Sharia reporting.</span>
+<span class="k">CREATE</span><span class="w"> </span><span class="n">MATERIALIZED</span><span class="w"> </span><span class="k">VIEW</span><span class="w"> </span><span class="n">islamic_bank</span><span class="p">.</span><span class="n">mv_monthly_zakat</span>
+<span class="n">ENGINE</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SummingMergeTree</span><span class="p">()</span>
+<span class="n">PARTITION</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">toYYYYMM</span><span class="p">(</span><span class="k">month</span><span class="p">)</span>
+<span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="p">(</span><span class="k">month</span><span class="p">,</span><span class="w"> </span><span class="n">zakat_category</span><span class="p">)</span>
+<span class="k">AS</span><span class="w"> </span><span class="k">SELECT</span><span class="w"> </span><span class="n">toStartOfMonth</span><span class="p">(</span><span class="k">timestamp</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="k">month</span><span class="p">,</span>
+<span class="w">    </span><span class="n">JSONExtractString</span><span class="p">(</span><span class="n">sharia_metadata</span><span class="p">,</span><span class="w"> </span><span class="s1">&#39;zakat_category&#39;</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">zakat_category</span><span class="p">,</span>
+<span class="w">    </span><span class="k">sum</span><span class="p">(</span><span class="n">amount</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">total_amount</span><span class="p">,</span><span class="w"> </span><span class="k">count</span><span class="p">()</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">txn_count</span>
+<span class="k">FROM</span><span class="w"> </span><span class="n">islamic_bank</span><span class="p">.</span><span class="n">transactions</span><span class="w"> </span><span class="k">WHERE</span><span class="w"> </span><span class="n">txn_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;zakat&#39;</span>
+<span class="k">GROUP</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="k">month</span><span class="p">,</span><span class="w"> </span><span class="n">zakat_category</span><span class="p">;</span>
+</code></pre></div>
+
+<hr />
+<h3>4.3 OpenSearch 2.19 — Full-Text Search &amp; Fraud Detection</h3>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Specification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Role</strong></td>
+<td>Transaction description search, merchant analysis, anomaly detection</td>
+</tr>
+<tr>
+<td><strong>Data Model</strong></td>
+<td>Document per transaction, nested sharia_metadata</td>
+</tr>
+<tr>
+<td><strong>Index Pattern</strong></td>
+<td>Monthly rollover: <code>transactions-2024.01</code>, <code>transactions-2024.02</code></td>
+</tr>
+<tr>
+<td><strong>Analyzers</strong></td>
+<td>Indonesian (for zakat, sharia terms), Standard (general)</td>
+</tr>
+<tr>
+<td><strong>Retention</strong></td>
+<td>3 years hot, 7 years warm (frozen indices)</td>
+</tr>
+<tr>
+<td><strong>Rebuild Source</strong></td>
+<td>PostgreSQL via Debezium CDC → Kafka → OpenSearch Sink Connector</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Index Mapping:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;mappings&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">&quot;properties&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">&quot;txn_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;keyword&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">&quot;account_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;keyword&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">&quot;amount&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;scaled_float&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;scaling_factor&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">100</span><span class="w"> </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">&quot;txn_type&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;keyword&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">&quot;description&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span>
+<span class="w">        </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;text&quot;</span><span class="p">,</span><span class="w"> </span>
+<span class="w">        </span><span class="nt">&quot;analyzer&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;indonesian&quot;</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">&quot;fields&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;keyword&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;keyword&quot;</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+<span class="w">      </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">&quot;timestamp&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;date&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">&quot;merchant&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;keyword&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">&quot;sharia_metadata&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;object&quot;</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">&quot;properties&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">          </span><span class="nt">&quot;zakat_category&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;keyword&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">          </span><span class="nt">&quot;fatwa_ref&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;keyword&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">          </span><span class="nt">&quot;contract_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;keyword&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">          </span><span class="nt">&quot;profit_share_pct&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;integer&quot;</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">      </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">&quot;settings&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">&quot;analysis&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">&quot;analyzer&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="nt">&quot;indonesian&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span>
+<span class="w">          </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;custom&quot;</span><span class="p">,</span><span class="w"> </span>
+<span class="w">          </span><span class="nt">&quot;tokenizer&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;standard&quot;</span><span class="p">,</span><span class="w"> </span>
+<span class="w">          </span><span class="nt">&quot;filter&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;lowercase&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;indonesian_stop&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;indonesian_stemmer&quot;</span><span class="p">]</span><span class="w"> </span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">      </span><span class="p">}</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">&quot;index.lifecycle.name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;transactions-ilm-policy&quot;</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<div class="page-break"></div>
+
+<p><strong>Key Queries:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="c1">// Pattern 4: Description contains &quot;zakat&quot;</span>
+<span class="err">GET</span><span class="w"> </span><span class="kc">transa</span><span class="err">c</span><span class="kc">t</span><span class="err">io</span><span class="kc">ns</span><span class="mi">-</span><span class="err">*/_search</span>
+<span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;size&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;query&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">&quot;match&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;description&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;query&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;zakat&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;analyzer&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;indonesian&quot;</span><span class="w"> </span><span class="p">}}</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="c1">// Fraud detection: Unusual amount for account</span>
+<span class="err">GET</span><span class="w"> </span><span class="kc">transa</span><span class="err">c</span><span class="kc">t</span><span class="err">io</span><span class="kc">ns</span><span class="mi">-</span><span class="err">*/_search</span>
+<span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;query&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">&quot;bool&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">&quot;filter&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;term&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;account_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;ACC000001&quot;</span><span class="w"> </span><span class="p">}},</span>
+<span class="w">      </span><span class="nt">&quot;must&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;range&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;amount&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;gt&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">100000000</span><span class="w"> </span><span class="p">}}}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<hr />
+<h3>4.4 ScyllaDB 5.4 — High-Throughput Transaction Feed</h3>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Specification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Role</strong></td>
+<td>Mobile app transaction feed, real-time notifications</td>
+</tr>
+<tr>
+<td><strong>Data Model</strong></td>
+<td>Wide partitions by account_id, clustering by timestamp DESC</td>
+</tr>
+<tr>
+<td><strong>Consistency</strong></td>
+<td>QUORUM writes, LOCAL_ONE reads (AP mode)</td>
+</tr>
+<tr>
+<td><strong>Compaction</strong></td>
+<td>TimeWindowCompactionStrategy (TWCS) for time-series</td>
+</tr>
+<tr>
+<td><strong>Retention</strong></td>
+<td>2 years (mobile feed), TTL auto-expiry</td>
+</tr>
+<tr>
+<td><strong>Rebuild Source</strong></td>
+<td>PostgreSQL via Debezium CDC → Kafka → ScyllaDB Sink</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Schema:</strong></p>
+<div class="highlight"><pre><span></span><code>-- Production replication; the lab compose file uses SimpleStrategy RF=1.
+CREATE KEYSPACE islamic_bank
+WITH replication = {&#39;class&#39;: &#39;NetworkTopologyStrategy&#39;, &#39;dc1&#39;: 3};
+
+CREATE TABLE islamic_bank.transactions (
+    account_id       text,
+    timestamp        timestamp,
+    txn_id           text,
+    customer_id      text,
+    amount           decimal,
+    currency         text,
+    txn_type         text,
+    description      text,
+    merchant         text,
+    balance_after    decimal,
+    reference_txn_id text,
+    contract_id      text,
+    entry_type       text,
+    posting_date     timestamp,
+    sharia_metadata  text,
+    PRIMARY KEY ((account_id), timestamp, txn_id)
+) WITH CLUSTERING ORDER BY (timestamp DESC, txn_id ASC)
+  AND compaction = {&#39;class&#39;: &#39;TimeWindowCompactionStrategy&#39;}
+  AND default_time_to_live = 63072000;
+</code></pre></div>
+
+<p><strong>Access Pattern (Single Partition Read):</strong></p>
+<div class="highlight"><pre><span></span><code>-- Last 50 transactions for mobile feed
+SELECT * FROM islamic_bank.transactions
+WHERE account_id = &#39;ACC000001&#39; LIMIT 50;
+</code></pre></div>
+
+<h3>4.5 Measured validation (10k accounts / 100k transactions)</h3>
+<p>The architecture is not only a paper design: the repository contains the loader, schemas and benchmark harness used to validate it. The table below is a compact view of the measured P99 latency (milliseconds) and bulk-load throughput; the full tables, P50/P95 values and limitations are in <code>LAB_REPORT.md</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Pattern / metric</th>
+<th style="text-align: right;">PostgreSQL</th>
+<th style="text-align: right;">Redis</th>
+<th style="text-align: right;">ClickHouse</th>
+<th style="text-align: right;">OpenSearch</th>
+<th style="text-align: right;">ScyllaDB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P1 balance P99</td>
+<td style="text-align: right;">0.553</td>
+<td style="text-align: right;"><strong>0.265</strong></td>
+<td style="text-align: right;">125.092</td>
+<td style="text-align: right;">26.749</td>
+<td style="text-align: right;">not measured</td>
+</tr>
+<tr>
+<td>P2 last 50 P99</td>
+<td style="text-align: right;"><strong>0.618</strong></td>
+<td style="text-align: right;">0.675</td>
+<td style="text-align: right;">105.515</td>
+<td style="text-align: right;">66.652</td>
+<td style="text-align: right;">not measured</td>
+</tr>
+<tr>
+<td>P3 monthly totals P99</td>
+<td style="text-align: right;"><strong>6.493</strong></td>
+<td style="text-align: right;">93.628</td>
+<td style="text-align: right;">30.014</td>
+<td style="text-align: right;">18.849</td>
+<td style="text-align: right;">not measured</td>
+</tr>
+<tr>
+<td>P4 “zakat” P99</td>
+<td style="text-align: right;"><strong>5.692</strong></td>
+<td style="text-align: right;">1,880.387</td>
+<td style="text-align: right;">121.306</td>
+<td style="text-align: right;">9.320</td>
+<td style="text-align: right;">not measured</td>
+</tr>
+<tr>
+<td>Bulk transactions/s</td>
+<td style="text-align: right;">6,367.5</td>
+<td style="text-align: right;">5,388.4</td>
+<td style="text-align: right;"><strong>20,323.8</strong></td>
+<td style="text-align: right;">3,921.3</td>
+<td style="text-align: right;">not measured</td>
+</tr>
+</tbody>
+</table>
+<p>Three cautions belong next to this table:</p>
+<ul>
+<li>The dataset is deliberately small. PostgreSQL wins P3 and P4 locally because 100k rows fit in memory; the ClickHouse materialized view and the OpenSearch inverted index are designed for the 10M+ row regime, where their access paths stay bounded.</li>
+<li>ClickHouse ran in WSL2 and was queried over HTTP, so its latency includes a virtual network and JSON serialisation. It is not a like-for-like comparison with the native localhost protocols.</li>
+<li>ScyllaDB could not be started on the 4 GB host. The cell is empty by design; the compose stack, schema, loader and CI workflow are included so the measurement can be repeated on a larger machine.</li>
+</ul>
+<p>The local winners are therefore <strong>not</strong> an instruction to replace the production choices blindly. They validate the access path and expose the cost of using the wrong shape; the routing in Figure 2 and the recommendations in <code>LAB_REPORT.md</code> are based on scale, durability and feature requirements as well as these numbers.</p>
+<p><img alt="Read routing and measured P99 values" src="reports/assets/pattern-routing.png" /></p>
+<p><em>Figure 2 — Read routing with the measured P99 values. The solid route is the production primary; the dashed route is the fallback or the measured alternative. ScyllaDB is intentionally shown as “not measured on this host”.</em></p>
+<hr />
+<h2>5. Change Data Capture (CDC) Pipeline</h2>
+<p>The CDC topology is the solid write path in Figure 1: PostgreSQL WAL → Debezium → Kafka → Redis / ClickHouse / OpenSearch / ScyllaDB. The important design rule is that consumers are idempotent and can replay a topic partition from offset 0; the rebuild scripts in <code>task4-polyglot/</code> assume this.</p>
+<h3>5.1 Debezium Source Connector Config</h3>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;postgres-source&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;config&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">&quot;connector.class&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;io.debezium.connector.postgresql.PostgresConnector&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;database.hostname&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;postgres&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;database.port&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;5432&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;database.user&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;debezium&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;database.password&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;debezium&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;database.dbname&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;islamic_bank&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;database.server.name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;islamicbank&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;table.include.list&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;core.transactions,core.accounts,core.ledger_entries,core.contracts&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;plugin.name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;pgoutput&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;publication.name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;dbz_publication&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;slot.name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;debezium_slot&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;transforms&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;unwrap,addMetadata,route&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;transforms.unwrap.type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;io.debezium.transforms.ExtractNewRecordState&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;transforms.addMetadata.type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;org.apache.kafka.connect.transforms.InsertField$Value&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;transforms.addMetadata.static.field&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;source_system&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;transforms.addMetadata.static.value&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;postgresql-core&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;transforms.route.type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;org.apache.kafka.connect.transforms.RegexRouter&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;transforms.route.regex&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;islamicbank\\.core\\.(.*)&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;transforms.route.replacement&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;islamicbank.$1&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;topic.prefix&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;islamicbank&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;topic.creation.default.partitions&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">24</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;snapshot.mode&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;initial&quot;</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<h3>5.2 Kafka Topics</h3>
+<table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>Partitions</th>
+<th>Retention</th>
+<th>Consumers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>islamicbank.transactions</code></td>
+<td>24</td>
+<td>7 days</td>
+<td>ClickHouse, OpenSearch, ScyllaDB, Redis</td>
+</tr>
+<tr>
+<td><code>islamicbank.accounts</code></td>
+<td>6</td>
+<td>7 days</td>
+<td>Redis, ClickHouse</td>
+</tr>
+<tr>
+<td><code>islamicbank.contracts</code></td>
+<td>3</td>
+<td>30 days</td>
+<td>OpenSearch, immudb sync</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>6. Data Contracts (Schema Evolution)</h2>
+<h3>6.1 Transaction Event (Protobuf)</h3>
+<div class="highlight"><pre><span></span><code><span class="k">syntax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;proto3&quot;</span><span class="p">;</span>
+<span class="kn">package</span><span class="w"> </span><span class="nn">islamicbank.events</span><span class="p">;</span>
+
+<span class="kd">message</span><span class="w"> </span><span class="nc">TransactionEvent</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="kt">string</span><span class="w"> </span><span class="na">event_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="w">  </span><span class="n">EventType</span><span class="w"> </span><span class="na">event_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span>
+<span class="w">  </span><span class="kt">string</span><span class="w"> </span><span class="na">source_table</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="p">;</span>
+<span class="w">  </span><span class="kt">int64</span><span class="w"> </span><span class="na">timestamp_ms</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">4</span><span class="p">;</span>
+<span class="w">  </span><span class="n">TransactionPayload</span><span class="w"> </span><span class="na">payload</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span><span class="p">;</span>
+<span class="w">  </span><span class="n">TransactionPayload</span><span class="w"> </span><span class="na">before_payload</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">11</span><span class="p">;</span>
+<span class="w">  </span><span class="kt">string</span><span class="w"> </span><span class="na">triggered_by</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">20</span><span class="p">;</span>
+<span class="w">  </span><span class="kt">string</span><span class="w"> </span><span class="na">correlation_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">21</span><span class="p">;</span>
+<span class="w">  </span><span class="n">map</span><span class="p">&lt;</span><span class="kt">string</span><span class="p">,</span><span class="w"> </span><span class="kt">string</span><span class="p">&gt;</span><span class="w"> </span><span class="na">metadata</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">22</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kd">message</span><span class="w"> </span><span class="nc">TransactionPayload</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="kt">string</span><span class="w"> </span><span class="na">txn_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="w">  </span><span class="kt">string</span><span class="w"> </span><span class="na">account_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span>
+<span class="w">  </span><span class="kt">string</span><span class="w"> </span><span class="na">customer_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="p">;</span>
+<span class="w">  </span><span class="kt">int64</span><span class="w"> </span><span class="na">amount_cents</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">4</span><span class="p">;</span><span class="w">       </span><span class="c1">// Signed: +credit, -debit</span>
+<span class="w">  </span><span class="kt">string</span><span class="w"> </span><span class="na">currency</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span><span class="p">;</span>
+<span class="w">  </span><span class="n">TxnType</span><span class="w"> </span><span class="na">txn_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">6</span><span class="p">;</span>
+<span class="w">  </span><span class="kt">string</span><span class="w"> </span><span class="na">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">7</span><span class="p">;</span>
+<span class="w">  </span><span class="kt">int64</span><span class="w"> </span><span class="na">txn_timestamp_ms</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span><span class="p">;</span>
+<span class="w">  </span><span class="kt">string</span><span class="w"> </span><span class="na">merchant</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">9</span><span class="p">;</span>
+<span class="w">  </span><span class="kt">int64</span><span class="w"> </span><span class="na">balance_after_cents</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span><span class="p">;</span>
+<span class="w">  </span><span class="kt">string</span><span class="w"> </span><span class="na">reference_txn_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">11</span><span class="p">;</span>
+<span class="w">  </span><span class="kt">string</span><span class="w"> </span><span class="na">contract_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">12</span><span class="p">;</span>
+<span class="w">  </span><span class="n">EntryType</span><span class="w"> </span><span class="na">entry_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">13</span><span class="p">;</span>
+<span class="w">  </span><span class="kt">int64</span><span class="w"> </span><span class="na">posting_timestamp_ms</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">14</span><span class="p">;</span>
+<span class="w">  </span><span class="n">map</span><span class="p">&lt;</span><span class="kt">string</span><span class="p">,</span><span class="w"> </span><span class="kt">string</span><span class="p">&gt;</span><span class="w"> </span><span class="na">sharia_metadata</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">15</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<h3>6.2 Schema Evolution Rules</h3>
+<ul>
+<li><strong>Compatibility Mode</strong>: <code>BACKWARD</code> (consumers read old + new)</li>
+<li><strong>Field Numbers</strong>: Never reuse; mark deleted as <code>reserved</code></li>
+<li><strong>Enums</strong>: Append only, never reorder</li>
+<li><strong>Required Fields</strong>: Proto3 has none — all optional with defaults</li>
+</ul>
+<hr />
+<h2>7. Derived Store Rebuild Procedures</h2>
+<h3>7.1 Rebuild Triggers</h3>
+<table>
+<thead>
+<tr>
+<th>Trigger</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Data corruption detected</td>
+<td>Full rebuild from source</td>
+</tr>
+<tr>
+<td>Schema migration</td>
+<td>Selective rebuild of affected store</td>
+</tr>
+<tr>
+<td>New derived store added</td>
+<td>Initial build from source</td>
+</tr>
+<tr>
+<td>Regulatory audit request</td>
+<td>Point-in-time rebuild</td>
+</tr>
+<tr>
+<td>Disaster recovery (RTO)</td>
+<td>Parallel rebuild of all derived stores</td>
+</tr>
+</tbody>
+</table>
+<h3>7.2 Rebuild Time Estimates (10M Transactions)</h3>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Full Rebuild</th>
+<th>Incremental (1hr)</th>
+<th>Parallelizable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Redis</td>
+<td>5 min</td>
+<td>30 sec</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>ClickHouse</td>
+<td>25 min</td>
+<td>2 min</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>OpenSearch</td>
+<td>35 min</td>
+<td>3 min</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>ScyllaDB</td>
+<td>20 min</td>
+<td>1 min</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong>Total (parallel)</strong></td>
+<td><strong>~35 min</strong></td>
+<td><strong>~3 min</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>These are <strong>planning estimates</strong> based on the 10M-row target and parallel loaders, not measurements from the 100k-row lab. The measured bulk-load rates in §4.5 provide the lower bound; a production rebuild also pays for Kafka replay, network transfer and index/compaction overhead.</p>
+<h3>7.3 Validation Checklist (Post-Rebuild)</h3>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Redis</th>
+<th>ClickHouse</th>
+<th>OpenSearch</th>
+<th>ScyllaDB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Row count matches PostgreSQL</td>
+<td>✅</td>
+<td>✅</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>Checksum validation (sample)</td>
+<td>✅</td>
+<td>✅</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>Query latency baseline</td>
+<td>&lt; 1ms</td>
+<td>&lt; 100ms</td>
+<td>&lt; 200ms</td>
+<td>&lt; 5ms</td>
+</tr>
+<tr>
+<td>Index/partition health</td>
+<td>N/A</td>
+<td>✅</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>TTL/compaction working</td>
+<td>✅</td>
+<td>N/A</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>8. Disaster Recovery Scenarios</h2>
+<h3>8.1 PostgreSQL Primary Failure</h3>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Action</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Promote synchronous replica</td>
+<td>&lt; 30s</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Update DNS/connection strings</td>
+<td>&lt; 1min</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Verify Debezium replication slot</td>
+<td>&lt; 2min</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Resume CDC pipeline</td>
+<td>&lt; 5min</td>
+</tr>
+<tr>
+<td><strong>Total RTO</strong></td>
+<td></td>
+<td><strong>&lt; 10min</strong></td>
+</tr>
+</tbody>
+</table>
+<h3>8.2 Derived Store Corruption (e.g., ClickHouse)</h3>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Action</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Isolate corrupted store</td>
+<td>&lt; 1min</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Trigger rebuild from Kafka (offset 0)</td>
+<td>5-30min</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Validate row counts &amp; checksums</td>
+<td>&lt; 5min</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Switch traffic</td>
+<td>&lt; 1min</td>
+</tr>
+<tr>
+<td><strong>Total RTO</strong></td>
+<td></td>
+<td><strong>&lt; 45min</strong></td>
+</tr>
+</tbody>
+</table>
+<h3>8.3 Complete Data Center Loss</h3>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Action</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Provision infrastructure (IaC)</td>
+<td>15min</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Restore PostgreSQL from WAL-G/S3</td>
+<td>30min</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Restore immudb from backup</td>
+<td>10min</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Rebuild all derived stores in parallel</td>
+<td>45min</td>
+</tr>
+<tr>
+<td><strong>Total RTO</strong></td>
+<td></td>
+<td><strong>~2 hours</strong></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>9. Monitoring &amp; Alerting</h2>
+<h3>9.1 Key Metrics</h3>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Critical Metrics</th>
+<th>Alert Threshold</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td><code>pg_replication_lag</code>, <code>xact_commit_rate</code>, <code>deadlocks</code></td>
+<td>Lag &gt; 1s, Deadlocks &gt; 10/min</td>
+</tr>
+<tr>
+<td>immudb</td>
+<td><code>verified_get_failures</code>, <code>root_mismatch</code></td>
+<td>Any failure = P0</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td><code>used_memory_pct</code>, <code>keyspace_hit_ratio</code>, <code>evicted_keys</code></td>
+<td>Memory &gt; 85%, Hit ratio &lt; 90%</td>
+</tr>
+<tr>
+<td>ClickHouse</td>
+<td><code>merge_queue_size</code>, <code>replicated_fetch_latency</code>, <code>query_latency_p99</code></td>
+<td>Merge queue &gt; 100, P99 &gt; 5s</td>
+</tr>
+<tr>
+<td>OpenSearch</td>
+<td><code>cluster_status</code>, <code>indexing_latency</code>, <code>search_latency_p99</code></td>
+<td>Status != green, P99 &gt; 3s</td>
+</tr>
+<tr>
+<td>ScyllaDB</td>
+<td><code>compaction_pending</code>, <code>read_latency_p99</code>, <code>hints_pending</code></td>
+<td>Compaction &gt; 50, P99 &gt; 100ms</td>
+</tr>
+</tbody>
+</table>
+<h3>9.2 Data Quality Checks (Hourly)</h3>
+<div class="highlight"><pre><span></span><code><span class="c1">-- PostgreSQL → ClickHouse consistency</span>
+<span class="k">SELECT</span><span class="w"> </span><span class="s1">&#39;transactions&#39;</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="k">table</span><span class="p">,</span><span class="w"> </span><span class="k">COUNT</span><span class="p">(</span><span class="o">*</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">pg_count</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">core</span><span class="p">.</span><span class="n">transactions</span>
+<span class="k">UNION</span><span class="w"> </span><span class="k">ALL</span>
+<span class="k">SELECT</span><span class="w"> </span><span class="s1">&#39;transactions&#39;</span><span class="p">,</span><span class="w"> </span><span class="k">count</span><span class="p">()</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">islamic_bank</span><span class="p">.</span><span class="n">transactions</span><span class="p">;</span>
+
+<span class="c1">-- Balance consistency (Redis vs PostgreSQL)</span>
+<span class="c1">-- Sample 1000 accounts, compare Redis HGET vs PG latest transaction</span>
+</code></pre></div>
+
+<hr />
+<h2>10. Cost Optimization (Monthly Estimate)</h2>
+<p>The following figures are <strong>indicative list-price estimates</strong>, not quotes or measurements from this lab. They are included to show the relative cost shape of the architecture, not to be used as a budget.</p>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Configuration</th>
+<th>Monthly Cost</th>
+<th>Optimization</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>2-node HA (8 vCPU, 32GB)</td>
+<td>$800</td>
+<td>Reserved instances, read replicas</td>
+</tr>
+<tr>
+<td>immudb</td>
+<td>Single node (4 vCPU, 8GB)</td>
+<td>$150</td>
+<td>Minimal resources</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>1-node, 1GB (cache)</td>
+<td>$100</td>
+<td>LRU eviction, TTL on all keys</td>
+</tr>
+<tr>
+<td>ClickHouse</td>
+<td>3-node (16 vCPU, 64GB)</td>
+<td>$1,200</td>
+<td>Columnar compression, TTL for cold</td>
+</tr>
+<tr>
+<td>OpenSearch</td>
+<td>3-node (8 vCPU, 32GB)</td>
+<td>$1,500</td>
+<td>ILM policy, frozen indices &gt;1yr</td>
+</tr>
+<tr>
+<td>ScyllaDB</td>
+<td>3-node (16 vCPU, 64GB)</td>
+<td>$1,000</td>
+<td>TWCS compaction, TTL auto-expiry</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>3-node (8 vCPU, 16GB)</td>
+<td>$600</td>
+<td>Tiered storage, 7-day retention</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td></td>
+<td><strong>~$5,350/mo</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>11. Unreasonable Pair Summary</h2>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Pattern</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Redis</strong></td>
+<td>Aggregation</td>
+<td>No aggregation engine; requires Lua full-scan O(N)</td>
+</tr>
+<tr>
+<td><strong>Redis</strong></td>
+<td>Full-Text</td>
+<td>No inverted index (needs RedisSearch module)</td>
+</tr>
+<tr>
+<td><strong>ScyllaDB</strong></td>
+<td>Full-Text</td>
+<td>No full-text search (SASI deprecated)</td>
+</tr>
+<tr>
+<td><strong>ClickHouse</strong></td>
+<td>Point Lookup</td>
+<td>Columnar; scans parts even with PK</td>
+</tr>
+<tr>
+<td><strong>OpenSearch</strong></td>
+<td>Point Lookup</td>
+<td>Document model; not optimized for ACID reads</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Appendix A: Repository Structure</h2>
+<div class="highlight"><pre><span></span><code>islamic-bank-labs/
+├── LAB_REPORT.md             # Deliverable 1 (Markdown + PDF)
+├── POLYGLOT_DESIGN_REPORT.md # Deliverable 2 (Markdown + PDF)
+├── task1-hashchain/          # Hash chain + immudb demo
+├── task2-5dbs/               # Five-store schemas, compose, data generator
+├── task3-benchmark/          # Loader, benchmark harness, raw result JSON
+├── task4-polyglot/           # Avro/Protobuf contracts + rebuild scripts
+├── reports/
+│   ├── assets/               # Architecture and pattern-routing diagrams
+│   └── render_reports.py     # Markdown -&gt; HTML -&gt; PDF build script
+├── task5-notes/              # Kleppmann Ch 3/6 + DS P7 notes
+└── task6-midterm/            # Full pipeline (API, Grafana, k6)
+    ├── api/                  # FastAPI with 4 patterns
+    ├── dashboard/            # Grafana provisioning + dashboards
+    ├── bench/                # k6 load test
+    ├── data-gen/             # Containerized generator
+    └── docs/                 # Design doc + P08 checklist
+</code></pre></div>
+
+<p><strong>GitHub</strong>: https://github.com/STMIK-Tazkia/uts-update-1/tree/main/Abdullah/islamic-bank-labs</p>
+<hr />
+<p><em>End of Document</em></p>
+</main>
+</body>
+</html>

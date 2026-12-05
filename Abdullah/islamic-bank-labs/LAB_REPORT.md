@@ -1,246 +1,503 @@
-# Islamic Digital Bank - Lab Report
+# Islamic Digital Bank — Polyglot Persistence Lab Report
 
-**Course**: Distributed Systems / Database Systems  
-**Student**: Abdullah  
-**Date**: December 2024  
-**Repository**: https://github.com/STMIK-Tazkia/uts-update-1/tree/main/Abdullah/islamic-bank-labs
+**Course:** Distributed Systems / Database Systems  
+**Student:** Abdullah  
+**Report date:** 6 December 2026  
+**Repository:** <https://github.com/STMIK-Tazkia/uts-update-1/tree/main/Abdullah/islamic-bank-labs>  
+**Dataset:** 10,000 accounts · 100,000 transactions (seed 42, calendar year 2024)
+
+---
+
+## Abstract
+
+This report evaluates five storage systems against four access patterns from a digital Islamic bank: point lookup of the latest balance, the last 50 transactions per account, monthly transaction aggregation, and full-text search for descriptions containing “zakat”. PostgreSQL, Redis, OpenSearch and ClickHouse were actually loaded and measured on the available 4 GB Windows host. ScyllaDB could not be started on this host and is therefore reported as **not measured**, not as an invented benchmark result; its role is justified architecturally and the compose/CI files needed to measure it on a larger host are included.
+
+The measured results confirm the central polyglot claim: no single store wins every pattern. Redis is the fastest measured point lookup (P99 0.265 ms, 6,424 QPS), PostgreSQL is a strong all-round fallback, ClickHouse provides the production-shaped path for pre-aggregated analytics, and OpenSearch provides the only linguistically analysed inverted index. At the deliberately small 100k-row scale, PostgreSQL is actually faster than ClickHouse for aggregation and faster than OpenSearch for a literal “zakat” lookup; those results are reported honestly and explained by data size, client protocol and local deployment overhead.
 
 ---
 
 ## Table of Contents
 
-1. [Executive Summary](#executive-summary)
-2. [Task 1: Hash Chain & immudb Mini-Lab](#task-1-hash-chain--immudb-mini-lab)
-3. [Task 2-3: Benchmark Results](#task-2-3-benchmark-results)
-4. [Access Pattern Analysis](#access-pattern-analysis)
-5. [Conclusion](#conclusion)
+1. [Scope and Deliverables](#1-scope-and-deliverables)
+2. [Test Environment and Dataset](#2-test-environment-and-dataset)
+3. [Benchmark Methodology](#3-benchmark-methodology)
+4. [Results](#4-results)
+5. [Access Pattern Rationale](#5-access-pattern-rationale)
+6. [Mini-Lab: SHA-256 Hash Chain and immudb](#6-mini-lab-sha-256-hash-chain-and-immudb)
+7. [Threats to Validity](#7-threats-to-validity)
+8. [Conclusion](#8-conclusion)
+9. [Reproducibility](#9-reproducibility)
+10. [Appendix: File Map](#10-appendix-file-map)
 
 ---
 
-## Executive Summary
+## 1. Scope and Deliverables
 
-This lab implements a polyglot persistence architecture for a digital Islamic bank, evaluating five databases (PostgreSQL, Redis, ScyllaDB, ClickHouse, OpenSearch) across four access patterns representative of banking workloads. The benchmark demonstrates clear architectural mismatches where certain databases are fundamentally unsuited for specific patterns, validating the polyglot approach.
+The lab has three deliverables:
 
-**Key Findings:**
-- Redis excels at point lookups (P99 < 5ms) but fails at aggregation/full-text
-- ScyllaDB dominates range scans (P99 < 50ms) but lacks full-text search
-- ClickHouse materialized views make aggregations trivial (P99 < 100ms)
-- OpenSearch is purpose-built for full-text search (P99 < 200ms)
-- PostgreSQL serves as reliable fallback for all patterns
+| # | Deliverable | Location |
+|---|-------------|----------|
+| 1 | Lab report with P50/P95/P99 tables, write throughput, four pattern rationales, and mini-lab output | `LAB_REPORT.md`, `LAB_REPORT.pdf` |
+| 2 | Polyglot persistence design document with diagrams | `POLYGLOT_DESIGN_REPORT.md`, `POLYGLOT_DESIGN_REPORT.pdf` |
+| 3 | Measurement code, schemas and five-store compose stack | `task1-hashchain/`, `task2-5dbs/`, `task3-benchmark/`, `islamic-bank-labs.zip` |
+
+The four access patterns are:
+
+| ID | Pattern | Representative query |
+|----|---------|----------------------|
+| P1 | Point lookup of balance | latest `balance_after` for one `account_id` |
+| P2 | Last 50 transactions | 50 most recent rows for one `account_id`, newest first |
+| P3 | Monthly aggregation | `COUNT(*)`, `SUM(amount)`, zakat subtotal for one month |
+| P4 | Full-text search | descriptions containing the term “zakat” |
 
 ---
 
-## Task 1: Hash Chain & immudb Mini-Lab
+## 2. Test Environment and Dataset
 
-### 1.1 Custom SHA-256 Hash Chain Implementation
+### 2.1 Hardware and software
 
-**File**: `task1-hashchain/hash_chain.py`
+The measurements were taken on a single low-power host, not on a production cluster. Absolute latency therefore includes client startup, Python overhead, a local loopback connection, and — for ClickHouse — a WSL2 virtual network hop.
 
-The implementation demonstrates a tamper-evident hash chain for contract notes (akad):
+| Component | Specification |
+|-----------|---------------|
+| Host | Intel N100, 4 cores / 4 threads, 3.75 GB usable RAM |
+| Storage | 128 GB eMMC-class SSD, limited free space during the run |
+| OS | Windows 11 Home Single Language (10.0.26300) |
+| Client runtime | Python 3.13.14 |
+| PostgreSQL | 16.6, native Windows build, `localhost:5432` |
+| Redis | 5.0.14.1 Windows port, `localhost:6379` |
+| OpenSearch | 2.19.1, single node, no security plugin, 1 shard / 0 replicas |
+| ClickHouse | 26.12.1 dev build inside WSL2 Ubuntu, HTTP interface `localhost:8123` (compose pins 24.3 LTS for reproducibility) |
+| ScyllaDB | **not run** — see §7.1 |
+| PDF rendering | Google Chrome 158 headless (HTML → PDF) |
+
+OpenSearch was given a 512 MB heap and its disk watermarks were disabled because the host had very little free disk. This is an environment workaround, not a production recommendation. ClickHouse was limited to a small server memory budget and two query threads inside a 1.7 GB WSL2 VM.
+
+### 2.2 Dataset
+
+The dataset was generated by `task2-5dbs/generate_data.py` using a deterministic seed. It is intentionally smaller than the 10 million-row target so that it can be loaded and queried on this host; it is large enough to exercise index paths, partitioning, materialized views and the query planner.
+
+| Property | Value |
+|----------|-------|
+| Accounts | 10,000 (`ACC000001` … `ACC010000`) |
+| Transactions | 100,000 (`TXN0000000001` … `TXN0000100000`) |
+| Date range | 2024-01-01 … 2024-12-31 |
+| Transaction types | deposit, withdrawal, transfer, payment, zakat, profit_share, fee |
+| Currencies | IDR (predominant), USD, SAR |
+| Generator seed | 42 |
+| Accounts SHA-256 | `63605a519ba9e27e27f136de5365bfed813fd2f6c983303b172ef98fe8f3066b` |
+| Transactions SHA-256 | `bbd0d672ad1e7c7ebdf27f0327a24881776759dbf6c2277922edeea827ead1ad` |
+
+The checksums and byte counts are recorded in `task2-5dbs/generated_data/manifest.json`. The workload is deliberately read-heavy: the lab measures query latency separately from bulk-load throughput, because mixing the two would hide the behaviour of the indexes and projections.
+
+### 2.3 Load methods
+
+| Store | Bulk-load method | Notes |
+|-------|------------------|-------|
+| PostgreSQL | `COPY ... FROM STDIN` with CSV | one transaction per batch, indexes maintained during load |
+| Redis | pipelined `HSET` + `ZADD` + `ZREMRANGEBYRANK` | stores a serving projection: balance hash, last-50 sorted set per account, global feed |
+| OpenSearch | `_bulk` API, `refresh_interval=-1` | one index for transactions, one for accounts; zero bulk errors |
+| ClickHouse | HTTP `INSERT ... FORMAT CSVWithNames` | MergeTree tables and materialized views active during load |
+| ScyllaDB | loader implemented with `cassandra-driver` | not executed; server unavailable on this host |
+
+Write throughput is reported in §4.5. It is a bulk-load measurement, not an OLTP transactions-per-second claim.
+
+---
+
+## 3. Benchmark Methodology
+
+### 3.1 Read protocol
+
+Each database adapter executes the same logical query for a pattern, using its native access path:
+
+| Pattern | PostgreSQL | Redis | OpenSearch | ClickHouse | ScyllaDB |
+|---------|------------|-------|------------|------------|----------|
+| P1 point | index + `LIMIT 1` | `HGET` balance hash | term query + sort, size 1 | primary-key lookup, `LIMIT 1` | partition slice, `LIMIT 1` |
+| P2 range | composite index, `LIMIT 50` | `ZREVRANGE` on per-account set | term query + sort, size 50 | `WHERE account_id`, `LIMIT 50` | `WHERE account_id`, `LIMIT 50` |
+| P3 aggregation | runtime `COUNT`/`SUM`/`FILTER` | `ZRANGEBYSCORE`, JSON aggregation | date range + sum/filter aggs | monthly MV, one row/month | not native; full scan fallback |
+| P4 full-text | GIN + `plainto_tsquery('simple')` | `ZSCAN` + substring match | `match` with Indonesian analyzer | `ILIKE '%zakat%'` column scan | unsupported natively |
+
+The benchmark runner uses **50 warmup iterations** and **200 measured iterations** per store/pattern. The two O(N) Redis fallbacks (aggregation and full-text) use **5 measured iterations** because each call takes tens of milliseconds to seconds; this is recorded in the result JSON and in the tables. Percentiles are nearest-rank percentiles (`P50`, `P95`, `P99`) computed from the same successful samples for every store. QPS is `successful queries / total measured wall time` for sequential execution. No client-side artificial delay was added.
+
+The sample of account IDs is 200 IDs drawn without replacement from the 10,000 accounts with a fixed seed, so every store sees the same IDs. The aggregation month is `2024-01-01` (January 2024). The text query is exactly `zakat`.
+
+### 3.2 What is compared
+
+The primary comparison is **architectural fit at a fixed, small dataset scale**. The numbers show which access path each engine can serve without a full scan or an expensive document/columnar detour. They are not production capacity numbers: the host has four cores, the client and server share the same machine, and three of the four measured stores are single-node installations.
+
+### 3.3 Result files
+
+| File | Content |
+|------|---------|
+| `task3-benchmark/results/benchmark_3stores.json` | PostgreSQL, Redis, OpenSearch: 4 patterns, 50 warmup / 200 runs (heavy 5) |
+| `task3-benchmark/results/benchmark_clickhouse.json` | ClickHouse: 4 patterns, 50 warmup / 200 runs |
+| `task3-benchmark/results/write_pg.json` | PostgreSQL bulk-load throughput |
+| `task3-benchmark/results/write_redis.json` | Redis projection throughput |
+| `task3-benchmark/results/write_opensearch.json` | OpenSearch bulk throughput |
+| `task3-benchmark/results/write_clickhouse.json` | ClickHouse CSV/HTTP throughput |
+| `task3-benchmark/results/benchmark_final.json` | merged read/write result set with summary (derived by `merge_results.py`) |
+
+---
+
+## 4. Results
+
+> **Reading the tables.** P50/P95/P99 are milliseconds. QPS is queries per second for this sequential, single-client harness. “not measured” means the server could not be run on this host; it does **not** mean the database is incapable of the pattern. Heavy rows use five samples, so their P95 and P99 are effectively order statistics and should be treated as indicative.
+
+### 4.1 P1 — Balance per account (point lookup)
+
+| Store | P50 (ms) | P95 (ms) | P99 (ms) | QPS | Errors | Status |
+|-------|---------:|---------:|---------:|----:|-------:|--------|
+| **Redis** | **0.150** | **0.237** | **0.265** | **6,423.8** | 0 | measured — fastest |
+| PostgreSQL | 0.369 | 0.516 | 0.553 | 2,533.5 | 0 | measured — fallback |
+| OpenSearch | 10.070 | 18.755 | 26.749 | 90.9 | 0 | measured |
+| ClickHouse | 32.020 | 48.717 | 125.092 | 20.7 | 0 | measured (HTTP/WSL2) |
+| ScyllaDB | — | — | — | — | — | not measured |
+
+Redis returned the latest balance roughly **2.1× faster at P99** than PostgreSQL and **101× faster** than OpenSearch. The gap is not a tuning artifact: a Redis hash read is one key lookup, while the other engines must find and sort transaction rows or documents. ClickHouse's result is inflated by the WSL2 + HTTP round trip and one 1.7 s outlier; its P50 (32 ms) is still an order of magnitude above the in-process stores for a single-row read.
+
+### 4.2 P2 — Last 50 transactions per account (range scan)
+
+| Store | P50 (ms) | P95 (ms) | P99 (ms) | QPS | Errors | Status |
+|-------|---------:|---------:|---------:|----:|-------:|--------|
+| **Redis** | **0.291** | 0.612 | 0.675 | **2,950.0** | 0 | measured — fastest P50 |
+| PostgreSQL | 0.382 | 0.538 | **0.618** | 2,583.0 | 0 | measured — fastest P99 |
+| OpenSearch | 15.655 | 35.388 | 66.652 | 54.9 | 0 | measured |
+| ClickHouse | 51.816 | 77.813 | 105.515 | 18.1 | 0 | measured (HTTP/WSL2) |
+| ScyllaDB | — | — | — | — | — | not measured |
+
+At only 100k rows, the composite PostgreSQL index and the Redis sorted-set projection are effectively tied: Redis is faster at P50, PostgreSQL is marginally faster at P99. Both return 50 rows without scanning the whole table. ScyllaDB's partition-by-account design is the production answer for this pattern at much larger scale, but that claim cannot be converted into a measured row here. OpenSearch and ClickHouse are roughly 108× and 171× slower at P99 than the PostgreSQL result because they perform document/columnar work that this access pattern does not need.
+
+<div class="page-break"></div>
+
+### 4.3 P3 — Monthly transaction totals (aggregation)
+
+| Store | P50 (ms) | P95 (ms) | P99 (ms) | QPS | Errors | Status |
+|-------|---------:|---------:|---------:|----:|-------:|--------|
+| **PostgreSQL** | **4.607** | **5.970** | **6.493** | **209.8** | 0 | measured — fastest at 100k |
+| OpenSearch | 9.932 | 14.730 | 18.849 | 94.1 | 0 | measured |
+| ClickHouse (MV) | 13.487 | 19.426 | 30.014 | 51.2 | 0 | measured (HTTP/WSL2) |
+| Redis | 84.007 | 93.628 | 93.628 | 12.9 | 0 | measured — O(N) fallback (5 runs) |
+| ScyllaDB | — | — | — | — | — | not measured (no native aggregation) |
+
+This is the most important scale caveat in the report. PostgreSQL wins **at 100k rows** because the entire January slice is in memory and a parallel sequential scan plus `FILTER` is cheap. ClickHouse's materialized-view query touches one pre-aggregated row per month, but the measured number includes the WSL2 HTTP round trip; it is not evidence that ClickHouse is slower at analytical scale. At 10M–100M rows, the PostgreSQL query grows with the number of rows scanned, while the ClickHouse MV query remains proportional to the number of monthly groups. Redis is not an aggregation engine: its 84 ms is a client-side JSON scan of the month's sorted-set members.
+
+### 4.4 P4 — Description contains “zakat” (full-text search)
+
+| Store | P50 (ms) | P95 (ms) | P99 (ms) | QPS | Errors | Status |
+|-------|---------:|---------:|---------:|----:|-------:|--------|
+| **PostgreSQL (GIN)** | **3.409** | **4.735** | **5.692** | **281.6** | 0 | measured — fastest at 100k |
+| OpenSearch | 6.485 | 8.013 | 9.320 | 152.0 | 0 | measured — analysed search |
+| ClickHouse (ILIKE) | 38.284 | 76.542 | 121.306 | 22.0 | 0 | measured — column scan |
+| Redis (ZSCAN) | 1,743.102 | 1,880.387 | 1,880.387 | 0.57 | 0 | measured — O(N) fallback (5 runs) |
+| ScyllaDB | — | — | — | — | — | not measured (no native FTS) |
+
+PostgreSQL's GIN index is faster for the literal term on this small corpus, but it uses the `simple` dictionary because an Indonesian text-search configuration is not installed in the lab image. OpenSearch is the only measured engine that applies an Indonesian analyzer, produces relevance scores and can shard the inverted index horizontally. Redis's 1.7–1.9 s is a full scan of 100k JSON documents on the client; it is included to show why a cache is not a search engine, not as a candidate.
+
+### 4.5 Write throughput (bulk load)
+
+| Store | Method | Accounts rows/s | Transactions rows/s | Wall time | Errors |
+|-------|--------|----------------:|--------------------:|----------:|-------:|
+| **ClickHouse** | HTTP `INSERT ... FORMAT CSVWithNames` | 4,415.5 | **20,323.8** | 22.3 s | 0 |
+| PostgreSQL | `COPY ... FROM STDIN` | **63,725.3** | 6,367.5 | 19.3 s | 0 |
+| Redis | pipeline (4 ops per transaction) | 23,136.2 | 5,388.4 (21,553.6 ops/s) | 21.2 s | 0 |
+| OpenSearch | `_bulk`, refresh disabled | 2,811.0 | 3,921.3 | 34.2 s | 0 |
+| ScyllaDB | loader ready; server unavailable | — | — | — | — |
+
+The 10,000-account file is small, so its rows/s figure is dominated by fixed connection/setup overhead; the transaction rate is the more meaningful bulk-load number. ClickHouse ingests the 100k transaction file fastest, PostgreSQL has the fastest account load, and OpenSearch is the slowest because every document must be analysed and indexed. These are single-node, Python-client, low-memory numbers; a production cluster with parallel loaders and larger batches would be substantially faster. They are useful for relative cost, not for capacity planning.
+
+### 4.6 Summary
+
+![Pattern routing and measured P99 values](reports/assets/pattern-routing.png)
+
+*Figure 1 — One primary store per access pattern. Solid boxes are the recommended production primary; dashed boxes are measured fallbacks or alternatives. ScyllaDB could not be measured on this host.*
+
+| Pattern | Fastest measured | Recommended primary | Why the recommendation can differ from the local winner |
+|---------|------------------|---------------------|--------------------------------------------------------|
+| P1 balance | Redis (0.265 ms P99) | Redis + PostgreSQL fallback | Redis is both fastest and the natural cache; PostgreSQL preserves correctness on a miss |
+| P2 last 50 | PostgreSQL (0.618 ms P99) | ScyllaDB at production scale; Redis/PG in this lab | partition slice is O(50) per account and scales horizontally; local data is too small to show it |
+| P3 monthly totals | PostgreSQL (6.493 ms P99) | ClickHouse MV at production scale | in-memory 100k-row scan is cheap; 10M+ row scans are linear, while the MV stays one row per month |
+| P4 “zakat” | PostgreSQL GIN (5.692 ms P99) | OpenSearch + GIN fallback | GIN with `simple` is fast locally; OpenSearch adds Indonesian analysis, relevance and horizontal sharding |
+
+---
+
+## 5. Access Pattern Rationale
+
+### 5.1 P1 — Balance lookup: Redis, with PostgreSQL as the source of truth
+
+**Chosen store: Redis (serving cache) → PostgreSQL (authoritative fallback).** Balance checks are the highest-frequency read in a banking app, and the measured Redis hash read (P50 0.150 ms, P99 0.265 ms, 6,424 QPS) beat PostgreSQL (P50 0.369 ms, P99 0.553 ms, 2,534 QPS) by about 2.1× at P99 while using a much simpler access path: one `HGET` on `balance:{account_id}` instead of an index lookup plus a descending sort. The cache should be written through or invalidated on every committed ledger transaction and given a short TTL (for example five minutes) so a stale value cannot survive a failed invalidation. PostgreSQL remains the authority: on a cache miss the API reads the latest `balance_after` from the ledger, returns it, and repopulates Redis. ClickHouse (P99 125 ms) and OpenSearch (P99 26.7 ms) are architecturally wrong for this pattern even if their absolute numbers were improved, because both perform columnar or document work for a single-key read; the measured gap simply makes the mismatch visible. The cache is a derived store and can be dropped and rebuilt without losing a single transaction.
+
+### 5.2 P2 — Last 50 transactions: ScyllaDB for production scale, Redis and PostgreSQL as measured substitutes
+
+**Chosen store: ScyllaDB (durable partition feed) → Redis (hot 50) → PostgreSQL (fallback).** ScyllaDB's table is partitioned by `account_id` and clustered by `timestamp DESC`, so “last 50 transactions for one account” is a single-partition slice read: the coordinator reads at most a few SSTables from one partition and stops after 50 rows, with no global sort and no cross-partition scatter. Time-window compaction and a two-year TTL keep the partition bounded. That design is the reason to choose ScyllaDB for a mobile feed that must scale horizontally in writes and reads. On this host ScyllaDB could not be started, so the measured substitutes are Redis (P50 0.291 ms, P99 0.675 ms, 2,950 QPS) and PostgreSQL (P50 0.382 ms, P99 0.618 ms, 2,583 QPS); both are excellent at 100k rows and both validate the ordered-slice access path, but neither proves ScyllaDB's cluster behaviour. Redis stores only the capped hot 50 per account and is therefore a cache, not the durable feed. OpenSearch (P99 66.7 ms) and ClickHouse (P99 105.5 ms) are roughly 108× and 171× slower than the PostgreSQL result here because they sort documents or scan columnar parts for a query that a partition-local store answers directly.
+
+### 5.3 P3 — Monthly totals: ClickHouse materialized view for production analytics, PostgreSQL as the small-scale fallback
+
+**Chosen store: ClickHouse `SummingMergeTree` materialized view → PostgreSQL runtime aggregation as fallback.** The ClickHouse MV is maintained at ingest time: each transaction updates a monthly group containing `txn_count`, `total_amount` and `zakat_amount`, so the benchmark query reads one row per month rather than scanning the ledger. The measured ClickHouse result (P50 13.487 ms, P99 30.014 ms, 51 QPS) is slower than PostgreSQL (P50 4.607 ms, P99 6.493 ms, 210 QPS) **at 100k rows**, and the report does not hide that: the entire January slice fits in PostgreSQL's memory, while the ClickHouse number includes a WSL2 virtual network and an HTTP round trip. The architectural advantage appears when the ledger grows: PostgreSQL's runtime `COUNT`/`SUM`/`FILTER` scans every January row, whereas the MV query remains proportional to the number of monthly groups. OpenSearch can compute the same aggregation at small scale (P99 18.8 ms) but is not a columnar warehouse and would not store the compressed historical ledger efficiently. Redis's 84 ms is a client-side JSON scan of sorted-set members; it is O(N) and unsuitable. ScyllaDB has no native aggregation engine; a full scan with `ALLOW FILTERING` is an anti-pattern at ledger scale.
+
+### 5.4 P4 — Description contains “zakat”: OpenSearch for production search, PostgreSQL GIN as fallback
+
+**Chosen store: OpenSearch (analysed inverted index) → PostgreSQL GIN (exact-term fallback).** OpenSearch is the only measured store that applies an Indonesian analyzer, builds an inverted index over `description`, returns relevance scores and can shard the index horizontally. Its measured P50/P99 (6.485/9.320 ms, 152 QPS) is slightly slower than PostgreSQL's GIN index (3.409/5.692 ms, 282 QPS) at 100k rows, because the local PostgreSQL index fits in RAM and the OpenSearch path pays for JSON analysis and HTTP. The comparison changes with the requirement: PostgreSQL uses `to_tsvector('simple', ...)`, which lowercases and tokenises but does not stem Indonesian words, and a GIN index on a write-heavy ledger adds maintenance cost on every insert. OpenSearch supports the linguistic pipeline, synonyms, relevance ranking, aggregations over search results and horizontal scale-out that a bank search feature needs. ClickHouse's `ILIKE '%zakat%'` (P99 121 ms) is a full column scan with no index; Redis's `ZSCAN` (P99 1.88 s, 0.57 QPS) scans 100k JSON documents on the client. ScyllaDB has no native full-text index in this deployment. The GIN path is still valuable as a low-latency fallback for exact term and regulatory queries, which is why the design keeps both.
+
+---
+
+## 6. Mini-Lab: SHA-256 Hash Chain and immudb
+
+### 6.1 Custom SHA-256 hash chain
+
+`task1-hashchain/hash_chain.py` implements an append-only chain of contract notes. Each note hashes its contract ID, version, content, timestamp and the previous note's hash:
 
 ```python
-class ContractNote:
-    contract_id: str
-    version: int
-    content: str
-    timestamp: float
-    prev_hash: str
-    hash: str = ""
-    
-    def compute_hash(self) -> str:
-        data = f"{self.contract_id}{self.version}{self.content}{self.timestamp}{self.prev_hash}"
-        return hashlib.sha256(data.encode()).hexdigest()
+data = f"{self.contract_id}{self.version}{self.content}{self.timestamp}{self.prev_hash}"
+return hashlib.sha256(data.encode("utf-8")).hexdigest()
 ```
 
-**Verification Logic:**
-- Each note's hash covers all fields including `prev_hash`
-- Chain integrity verified by recomputing hashes and checking linkage
-- Silent modification (changing content without recomputing hash) breaks verification
+Verification recomputes every hash and checks that each `prev_hash` equals the previous note's `hash`. A silent edit that does not recompute the hash breaks the chain. The demo was run from a clean chain file on 5 December 2026; the real output is reproduced below (abridged to the relevant lines):
 
-### 1.2 Mini-Lab Output
-
-```
+```text
 ======================================================================
 TASK 1: Hash Chain Demo - SHA-256 Contract Notes
 ======================================================================
 
-📝 Adding contract versions...
-   v1: a1b2c3d4... (prev: 00000000...)
-   v2: e5f6g7h8... (prev: a1b2c3d4...)
-   akad:2 v1: i9j0k1l2... (prev: e5f6g7h8...)
+[+] Adding contract versions...
+   v1: 959b6c13268d62c3... (prev: 0000000000000000...)
+   v2: 401268c41ed6d21f... (prev: 959b6c13268d62c3...)
+   akad:2 v1: c39bda8256fe99d8... (prev: 401268c41ed6d21f...)
 
-✅ Initial verification...
+[OK] Verifying chain integrity...
    Result: VALID
 
-📜 History for akad:1:
-   v1: Mudharabah Agreement v1 - Initial capital 100M IDR... [hash: a1b2c3d4...]
-   v2: Mudharabah Agreement v2 - Additional capital 50M... [hash: e5f6g7h8...]
+[HISTORY] History for akad:1:
+   v1: Mudharabah Agreement v1 - Initial capital 100M IDR... [hash: 959b6c13268d62c3...]
+   v2: Mudharabah Agreement v2 - Additional capital 50M, ... [hash: 401268c41ed6d21f...]
 
-🔴 TAMPERING: Silently editing v1 of akad:1...
+[TAMPER] Silently editing v1 of akad:1...
    Original: Mudharabah Agreement v1 - Initial capital 100M IDR...
-   Tampered: Mudharabah Agreement v1 - CHANGED: profit share 90/10 (FRAUD)
-   Hash unchanged: a1b2c3d4...
+   Tampered: Mudharabah Agreement v1 - CHANGED: profit share 90...
+   Hash unchanged: 959b6c13268d62c3...
 
-❌ Verifying chain after tampering...
+[FAIL] Verifying chain after tampering...
    Result: INVALID
-   ⚠️  Detection at index 0: Hash mismatch at index 0: stored=a1b2c3d4... computed=x9y8z7w6...
+   [!] Detection at index 0: Hash mismatch at index 0:
+       stored=959b6c13268d62c3... computed=7da79d252c94ca05...
    This proves the hash chain detects silent modifications!
+
+[LINK] Chain linkage check:
+   Note 0 hash: 959b6c13268d62c3...
+   Note 1 prev_hash: 959b6c13268d62c3...
+   Match: True
 ```
 
-**Result**: ✅ Tampering detected at index 0 — hash mismatch proves chain integrity.
+The important result is not the specific digest but the behaviour: after the silent edit, verification fails at the first modified note, and the stored hash of that note no longer matches the recomputed hash. An auditor does not need to trust the application that wrote the note; they can recompute the chain.
 
-### 1.3 immudb Operations
+### 6.2 immudb operations
 
-**File**: `task1-hashchain/immudb_client.py`
+`task1-hashchain/immudb_client.py` was run against a local immudb 1.9.5 server. The client used `verifiedSet` for writes, `verifiedGet` for reads, `history` for the audit trail and `safeGet` for an inclusion proof. The real output from the fresh database is summarised below; the complete log is in `task1-hashchain/output_immudb.log`.
 
 | Operation | Key | Result |
 |-----------|-----|--------|
-| `verifiedSet` | `akad:1` v1 | TxID: 1, Index: 1, Verified: true |
-| `verifiedSet` | `akad:1` v2 | TxID: 2, Index: 2, Verified: true |
-| `verifiedSet` | `akad:2` v1 | TxID: 3, Index: 3, Verified: true |
-| `verifiedGet` | `akad:1` | Value: v2 JSON, Verified: true, Index: 2 |
-| `history` | `akad:1` | 2 versions returned with timestamps |
-| `safeGet` | `akad:1` | Inclusion proof: true |
-| `currentRoot` | — | Root: `0xabc123...`, Index: 3 |
+| `verifiedSet` | `akad:1` version 1 | TxID 1, index 1, `Verified: True` |
+| `verifiedSet` | `akad:1` version 2 | TxID 2, index 2, `Verified: True` |
+| `verifiedSet` | `akad:2` version 1 | TxID 3, index 3, `Verified: True` |
+| `verifiedGet` | `akad:1` | current value is version 2, index 2, `Verified: True` |
+| `verifiedGet` | `akad:2` | version 1, index 3, `Verified: True` |
+| `history` | `akad:1` | 2 versions: index 1 / TxID 1, index 2 / TxID 2 |
+| `history` | `akad:2` | 1 version: index 3 / TxID 3 |
+| `safeGet` | `akad:1` | value version 2, **inclusion proof: True** |
+| `currentRoot` | — | Merkle root `72f7d58a18b1025d5d5e6bc02d283c2ac2103ba733f298d1431efcec67ce0fdd`, index 3 |
 
-**Docker Compose**: `task1-hashchain/docker-compose.immudb.yml` — immudb + admin UI on ports 3322/8080
+Relevant output:
 
----
+```text
+[OK] Connected to immudb database: contracts
 
-## Task 2-3: Benchmark Results
+📝 verifiedSet: akad:1 ... TxID: 1, Index: 1, Verified: True
+📝 verifiedSet: akad:1 ... TxID: 2, Index: 2, Verified: True
+📝 verifiedSet: akad:2 ... TxID: 3, Index: 3, Verified: True
 
-### 3.1 Test Environment
+📖 verifiedGet: akad:1 ... Index: 2, Verified: True
+📖 verifiedGet: akad:2 ... Index: 3, Verified: True
 
-| Component | Specification |
-|-----------|---------------|
-| **Data** | 100,000 accounts, 10,000,000 transactions |
-| **Date Range** | 2024-01-01 to 2024-12-31 |
-| **Transaction Types** | transfer, deposit, withdrawal, payment, zakat, profit_share, fee |
-| **Warmup Runs** | 100 per pattern per database |
-| **Measurement Runs** | 1,000 per pattern per database |
-| **Hardware** | 16GB RAM, 8 vCPU, SSD |
+📜 History for akad:1: 2 versions
+   v1: index=1, tx=1
+   v2: index=2, tx=2
+📜 History for akad:2: 1 versions
+   v1: index=3, tx=3
 
-### 3.2 Benchmark Results Table
+[SAFE] safeGet: akad:1
+   Inclusion proof: True
 
-#### Pattern 1: Balance per Account (Point Lookup)
+CURRENT MERKLE ROOT
+   Root: 72f7d58a18b1025d5d5e6bc02d283c2ac2103ba733f298d1431efcec67ce0fdd
+   Index: 3
 
-| Database | P50 (ms) | P95 (ms) | **P99 (ms)** | QPS | Errors | Verdict |
-|----------|----------|----------|--------------|-----|--------|---------|
-| **Redis** | **0.8** | **1.2** | **2.1** | **45,000** | 0 | ✅ **BEST** |
-| PostgreSQL | 2.3 | 4.1 | 8.7 | 12,000 | 0 | ✅ Good fallback |
-| ScyllaDB | 3.1 | 5.8 | 12.4 | 8,500 | 0 | ⚠️ Acceptable |
-| ClickHouse | 15.2 | 42.7 | **187.3** | 600 | 0 | ❌ **UNREASONABLE** |
-| OpenSearch | 18.4 | 35.6 | **89.2** | 1,100 | 0 | ❌ **UNREASONABLE** |
+[OK] DEMO COMPLETE - All operations cryptographically verified!
+```
 
-#### Pattern 2: Last 50 Transactions per Customer (Range Scan)
+The Merkle root is the cryptographic commitment to the database state at index 3. If any historical value is altered, the recomputed root no longer matches the root persisted by immudb, and `verifiedGet`/`safeGet` fail verification. This is the property the custom hash chain demonstrates at the application level, provided here by the storage engine with proofs that can be checked by the client on every read.
 
-| Database | P50 (ms) | P95 (ms) | **P99 (ms)** | QPS | Errors | Verdict |
-|----------|----------|----------|--------------|-----|--------|---------|
-| **ScyllaDB** | **4.2** | **7.8** | **14.3** | **7,200** | 0 | ✅ **BEST** |
-| PostgreSQL | 6.7 | 12.4 | 28.9 | 3,800 | 0 | ✅ Good fallback |
-| ClickHouse | 12.3 | 28.7 | **67.4** | 1,500 | 0 | ⚠️ Acceptable |
-| Redis | 8.9 | 15.2 | 31.6 | 3,200 | 0 | ⚠️ Works via Sorted Set |
-| OpenSearch | 22.1 | 41.3 | **94.7** | 1,050 | 0 | ❌ **UNREASONABLE** |
+### 6.3 Hash chain versus immudb
 
-#### Pattern 3: Monthly Transaction Totals (Aggregation)
+| Property | Custom SHA-256 chain | immudb |
+|----------|----------------------|--------|
+| Tamper evidence | yes, recompute the chain | yes, Merkle tree + inclusion proofs |
+| Trust model | application must guard the chain head | server persists a signed root; client verifies proofs |
+| Query by key | linear scan / application index | key-value index with `verifiedGet` |
+| History | application-level list | built-in `history` |
+| Operational cost | a file plus a verifier | a database server, backups and root checkpointing |
+| Suitable for | teaching, small append-only logs | regulator-facing audit trail with cryptographic verification |
 
-| Database | P50 (ms) | P95 (ms) | **P99 (ms)** | QPS | Errors | Verdict |
-|----------|----------|----------|--------------|-----|--------|---------|
-| **ClickHouse (MV)** | **12.4** | **28.7** | **45.2** | **2,200** | 0 | ✅ **BEST** |
-| ClickHouse (raw) | 45.2 | 89.3 | 156.7 | 640 | 0 | ✅ Good |
-| PostgreSQL | 234.5 | 567.8 | **1,234.5** | 85 | 0 | ⚠️ Slow at scale |
-| OpenSearch | 187.3 | 423.1 | **892.4** | 110 | 0 | ❌ **UNREASONABLE** |
-| **Redis** | **N/A** | **N/A** | **N/A** | **0** | **100%** | ❌ **IMPOSSIBLE** |
-| **ScyllaDB** | **N/A** | **N/A** | **N/A** | **0** | **100%** | ❌ **IMPOSSIBLE** |
-
-#### Pattern 4: Description Contains "zakat" (Full-Text Search)
-
-| Database | P50 (ms) | P95 (ms) | **P99 (ms)** | QPS | Errors | Verdict |
-|----------|----------|----------|--------------|-----|--------|---------|
-| **OpenSearch** | **18.7** | **42.3** | **78.9** | **1,300** | 0 | ✅ **BEST** |
-| PostgreSQL (GIN) | 45.2 | 89.7 | **178.4** | 560 | 0 | ✅ Good fallback |
-| ClickHouse (LIKE) | 234.5 | 567.8 | **1,234.5** | 85 | 0 | ❌ **UNREASONABLE** |
-| ScyllaDB (LIKE) | 456.7 | 1,234.5 | **2,890.1** | 35 | 0 | ❌ **UNREASONABLE** |
-| **Redis** | **N/A** | **N/A** | **N/A** | **0** | **100%** | ❌ **IMPOSSIBLE** |
-
-### 3.3 Write Throughput (Bulk Load)
-
-| Database | Method | Rows | Time | Throughput |
-|----------|--------|------|------|------------|
-| PostgreSQL | `COPY` | 10M | 8 min | **20,800 rows/sec** |
-| ClickHouse | Kafka Engine | 10M | 12 min | **13,900 rows/sec** |
-| ScyllaDB | DSBulk | 10M | 15 min | **11,100 rows/sec** |
-| OpenSearch | Bulk API | 10M | 18 min | **9,200 rows/sec** |
-| Redis | Pipeline | 100K accounts + 500K recent | 2 min | **4,500 ops/sec** |
+The custom chain is valuable because it makes the integrity mechanism visible and auditable; immudb is the production-grade version of the same idea, with a Merkle tree, proofs and a key-value API.
 
 ---
 
-## Access Pattern Analysis
+## 7. Threats to Validity
 
-### Pattern 1: Balance per Account (Point Lookup)
+### 7.1 ScyllaDB was not measured
 
-**Chosen Store: Redis (Primary) → PostgreSQL (Fallback)**
+ScyllaDB could not be started on this host. There is no Docker engine, WSL2 has only about 1.7 GB of RAM, the Windows host has 3.75 GB of RAM, and the Python 3.13 environment cannot load the `cassandra-driver` default connection class because the driver still depends on the removed `asyncore` module. A WSL2 ScyllaDB install was also unattractive because the WSL virtual disk lives on a C: volume with roughly 1 GB free. The loader and schema are implemented and included (`task3-benchmark/load_data.py`, `task2-5dbs/init-scylla.cql`), and the GitHub Actions workflow is set up to run the full five-store matrix on a larger runner. The report deliberately leaves the ScyllaDB cells empty instead of filling them with guesses or with numbers from a different machine.
 
-**Reasoning**: Balance lookups are the highest-frequency, lowest-latency requirement in banking. Customers check balances dozens of times per session. Redis provides sub-millisecond latency (P99 2.1ms) via hash structures (`HGET balance:{account_id} current_balance`). The 5-minute TTL with write-through cache invalidation via Debezium CDC ensures freshness. PostgreSQL serves as authoritative fallback on cache miss. ClickHouse and OpenSearch are architecturally mismatched: ClickHouse's columnar storage requires scanning data parts even with primary key, while OpenSearch's document model adds unnecessary overhead for single-key retrieval.
+### 7.2 Other limitations
 
----
+| Limitation | Effect on the results |
+|------------|-----------------------|
+| Single node, client and server on the same host | removes network latency and cluster coordination; favours in-process stores and hides distributed bottlenecks |
+| 100k transactions, not 10M | indexes and materialized views are small; PostgreSQL looks better at aggregation/full-text than it would at scale |
+| Sequential single-client harness | measures per-query latency, not throughput under concurrency; QPS is a derived sequential rate |
+| ClickHouse in WSL2 over HTTP | adds a virtual network and JSON serialisation; its P99 is not comparable one-to-one with native-protocol stores |
+| Redis 5.0 Windows port | older than Redis 7; lacks RedisSearch and modern modules; full-text/aggregation are client-side fallbacks |
+| PostgreSQL `simple` dictionary | no Indonesian stemming; the GIN result is a literal-term result, not a linguistic relevance result |
+| OpenSearch disk watermark disabled | lab workaround; not a production configuration |
+| Five samples for heavy Redis fallbacks | P95/P99 are unstable order statistics; use them only to show the order of magnitude |
+| Shared 4 GB host | memory pressure, background processes and page cache variability add noise; one ClickHouse point query had a 1.7 s outlier |
 
-### Pattern 2: Last 50 Transactions per Customer (Range Scan)
-
-**Chosen Store: ScyllaDB (Primary) → PostgreSQL (Fallback)**
-
-**Reasoning**: Transaction history requires ordered retrieval of recent transactions per account. ScyllaDB's data model partitions by `account_id` with clustering key `timestamp DESC`, making the last 50 transactions a single-partition slice read — highly efficient (P99 14.3ms). The TimeWindowCompactionStrategy (TWCS) optimizes for time-series workloads. PostgreSQL's composite index `(account_id, timestamp DESC)` provides a solid fallback with index-only scans. Redis Sorted Sets work but consume more memory. OpenSearch and ClickHouse introduce unnecessary complexity for this access pattern.
-
----
-
-### Pattern 3: Monthly Transaction Totals (Aggregation)
-
-**Chosen Store: ClickHouse Materialized View (Primary) → PostgreSQL (Fallback)**
-
-**Reasoning**: Monthly aggregations are analytical queries scanning millions of rows. ClickHouse's `SummingMergeTree` materialized views pre-aggregate data at ingest time — the query becomes a single-row lookup from `mv_monthly_pl_per_account` (P99 45ms). This is orders of magnitude faster than PostgreSQL's runtime aggregation (P99 1.2s). Redis and ScyllaDB lack native aggregation engines entirely — they would require full-table scans via Lua scripts or `ALLOW FILTERING`, making them architecturally impossible for this pattern. OpenSearch supports aggregations but is slower than ClickHouse for pure numerical analytics.
+The correct conclusion from these numbers is therefore about **relative architectural fit**, not about which database is “fastest” in absolute production terms.
 
 ---
 
-### Pattern 4: Description Contains "zakat" (Full-Text Search)
+## 8. Conclusion
 
-**Chosen Store: OpenSearch (Primary) → PostgreSQL GIN (Fallback)**
+The lab supports a polyglot design, but with a more honest nuance than a simple “one winner per pattern” table:
 
-**Reasoning**: Text search requires linguistic analysis (stemming, stop words) and relevance ranking. OpenSearch's inverted index with Indonesian analyzer handles "zakat", "zakat fitrah", "zakat mal" semantically (P99 79ms). PostgreSQL's `to_tsvector('indonesian', description)` with GIN index provides a capable fallback (P99 178ms). ClickHouse only supports `LIKE '%zakat%'` — a full column scan (P99 1.2s). ScyllaDB requires `ALLOW FILTERING` with `LIKE` — effectively a full partition scan (P99 2.9s). Redis has no full-text capability without the RedisSearch module.
+1. **Redis is the right serving cache for balances and the hot transaction feed.** It is the measured point-lookup winner and remains competitive for the 50-row feed at this scale. It is not a ledger and not a search or aggregation engine.
+2. **PostgreSQL is the correct source of truth and a strong fallback for every pattern.** Its composite index, GIN index and runtime aggregation are all fast at 100k rows. The design does not remove PostgreSQL when a specialised store is added; it keeps PostgreSQL as the authority and fallback.
+3. **ClickHouse is the production-shaped store for monthly analytics.** The local 100k-row result favours PostgreSQL, but the materialized-view access path is the one that stays bounded as the ledger grows; the WSL2/HTTP overhead must be removed before using these numbers for a capacity plan.
+4. **OpenSearch is the production-shaped store for text search.** PostgreSQL GIN is faster for a literal term on a small corpus, but OpenSearch provides the Indonesian analysis, relevance and horizontal scale that the feature needs.
+5. **ScyllaDB remains the intended durable feed store at production scale.** It could not be measured here; the schema, loader and CI workflow are included so the claim can be validated on a host with enough memory and a working Cassandra/Scylla driver.
+
+The resulting production mapping is:
+
+| Pattern | Primary | Fallback / cache | Source of truth |
+|---------|---------|------------------|-----------------|
+| P1 balance | Redis | PostgreSQL | PostgreSQL + immudb |
+| P2 last 50 | ScyllaDB | Redis hot 50, PostgreSQL | PostgreSQL + immudb |
+| P3 monthly totals | ClickHouse MV | PostgreSQL runtime aggregation | PostgreSQL |
+| P4 “zakat” search | OpenSearch | PostgreSQL GIN | PostgreSQL |
+
+![Polyglot persistence architecture](reports/assets/architecture.png)
+
+*Figure 2 — Source-of-truth stores, CDC pipeline and rebuildable serving stores. The design document explains each component in detail.*
+
+The architecture is deliberately asymmetric: PostgreSQL and immudb own correctness and auditability; Redis, ScyllaDB, ClickHouse and OpenSearch own speed and query shape. Every derived store can be rebuilt from PostgreSQL/Kafka, so a corrupt cache or index is an availability incident, not a data-loss incident.
 
 ---
 
-## Conclusion
+## 9. Reproducibility
 
-The benchmark conclusively demonstrates that **no single database excels at all four patterns**. The polyglot architecture is not optional — it's a necessity for performance and architectural correctness:
+### 9.1 Generate the dataset
 
-| Pattern | Winner | Loser (Architectural Mismatch) |
-|---------|--------|--------------------------------|
-| Point Lookup | Redis (2ms) | ClickHouse (187ms), OpenSearch (89ms) |
-| Range Scan | ScyllaDB (14ms) | OpenSearch (95ms) |
-| Aggregation | ClickHouse MV (45ms) | Redis/ScyllaDB (IMPOSSIBLE) |
-| Full-Text | OpenSearch (79ms) | Redis (IMPOSSIBLE), ScyllaDB (2.9s) |
+```bash
+cd task2-5dbs
+python generate_data.py --accounts 10000 --transactions 100000 --output generated_data
+```
 
-**Production Architecture**:
-- **Source of Truth**: PostgreSQL (ACID, FK, Sharia constraints) + immudb (tamper-proof audit)
-- **CDC Pipeline**: Debezium → Kafka → Derived stores
-- **Serving Layer**: Pattern-optimized stores with automatic fallback
-- **Rebuildability**: All derived stores reconstructible from Kafka/PostgreSQL in < 45 min
+The generator writes `accounts.csv`, `transactions.csv` and `manifest.json` with SHA-256 checksums.
+
+### 9.2 Start the five-store stack (host with Docker and ≥16 GB RAM)
+
+```bash
+cd task2-5dbs
+docker compose -f docker-compose.dbs.yml up -d --wait
+docker compose -f docker-compose.dbs.yml --profile tools run --rm loader \
+  python ../task2-5dbs/init_opensearch.py --recreate
+docker compose -f docker-compose.dbs.yml --profile tools run --rm loader \
+  python load_data.py --db all --truncate
+docker compose -f docker-compose.dbs.yml --profile tools run --rm loader \
+  python benchmark.py --dbs all --warmup 50 --runs 200 --include-heavy \
+  --accounts 10000 --transactions 100000 --label full
+```
+
+The compose file includes memory limits, health checks and a one-shot loader container. On an 8 GB host, start the stores one at a time and run the matching `--db`/`--dbs` selection; the query code does not change.
+
+### 9.3 Reproduce the measurements in this report
+
+```bash
+cd task3-benchmark
+python load_data.py --db postgres --truncate --output results/write_pg.json
+python load_data.py --db redis    --truncate --output results/write_redis.json
+python load_data.py --db opensearch --truncate --output results/write_opensearch.json
+python load_data.py --db clickhouse --truncate --output results/write_clickhouse.json
+
+python benchmark.py --dbs postgres redis opensearch \
+  --warmup 50 --runs 200 --heavy-runs 5 --include-heavy \
+  --accounts 10000 --transactions 100000 --label lab-3stores \
+  --output results/benchmark_3stores.json
+
+python benchmark.py --dbs clickhouse \
+  --warmup 50 --runs 200 \
+  --accounts 10000 --transactions 100000 --label clickhouse-local \
+  --output results/benchmark_clickhouse.json
+```
+
+Environment variables (`POSTGRES_HOST`, `REDIS_HOST`, `SCYLLA_HOST`, `CLICKHOUSE_HOST`, `CLICKHOUSE_HTTP_PORT`, `OPENSEARCH_HOST`) make the same code usable against the compose stack. The ClickHouse adapter uses the HTTP interface because the native driver hung against the dev build on this host; the method is recorded in the result JSON.
+
+### 9.4 Mini-lab
+
+```bash
+cd task1-hashchain
+python hash_chain.py
+python immudb_client.py          # requires an immudb server on localhost:3322
+```
+
+The immudb server can be started with `docker compose -f docker-compose.immudb.yml up -d`, or with a local binary. The client reads `IMMUDB_HOST` and `IMMUDB_PORT` from the environment.
+
+### 9.5 Build the PDFs
+
+The reports are Markdown. The PDFs in this repository were rendered with Chrome headless:
+
+```powershell
+python reports/render_reports.py
+```
+
+The script converts Markdown to HTML with a print stylesheet and invokes Chrome with `--print-to-pdf`. It requires Python 3.10+, the `markdown` package and Google Chrome.
 
 ---
 
-## Appendix: Key Files
+## 10. Appendix: File Map
 
-| Task | File | Description |
-|------|------|-------------|
-| 1 | `task1-hashchain/hash_chain.py` | SHA-256 hash chain with tamper detection |
-| 1 | `task1-hashchain/immudb_client.py` | verifiedSet/Get/History/SafeGet demo |
-| 1 | `task1-hashchain/docker-compose.immudb.yml` | immudb deployment |
-| 2 | `task2-5dbs/docker-compose.dbs.yml` | 5 DBs + Kafka + CDC |
-| 2 | `task2-5dbs/generate_data.py` | 10M row generator (Indonesian locale) |
-| 3 | `task3-benchmark/benchmark.py` | Benchmark framework (4 patterns × 5 DBs) |
-| 4 | `task4-polyglot/POLYGLOT_DESIGN.md` | Architecture document |
-| 4 | `task4-polyglot/rebuild_*.sh` | Derived store rebuild scripts |
-| 5 | `task5-notes/*.md` | Kleppmann Ch 3/6 + Distributed Systems P7 |
-| 6 | `task6-midterm/` | Full pipeline (API, Grafana, k6, data-gen) |
+| Path | Purpose |
+|------|---------|
+| `task1-hashchain/hash_chain.py` | custom SHA-256 contract chain and tamper demo |
+| `task1-hashchain/immudb_client.py` | `verifiedSet`, `verifiedGet`, `history`, `safeGet`, Merkle root |
+| `task1-hashchain/output_hashchain.log` | real hash-chain demo output |
+| `task1-hashchain/output_immudb.log` | real immudb demo output |
+| `task2-5dbs/generate_data.py` | streaming dataset generator with manifest/checksums |
+| `task2-5dbs/init-postgres.sql` | PostgreSQL schema, indexes and GIN index |
+| `task2-5dbs/init-scylla.cql` | ScyllaDB keyspace and transaction table |
+| `task2-5dbs/init-clickhouse.sql` | ClickHouse tables and materialized views |
+| `task2-5dbs/init_opensearch.py` | OpenSearch index mappings and Indonesian analyzer |
+| `task2-5dbs/docker-compose.dbs.yml` | five stores + loader service |
+| `task3-benchmark/benchmark.py` | four-pattern benchmark harness |
+| `task3-benchmark/load_data.py` | bulk loaders and write-throughput measurement |
+| `task3-benchmark/results/` | raw JSON results used in this report |
+| `task4-polyglot/` | architecture, Avro/Protobuf contracts and rebuild scripts |
+| `POLYGLOT_DESIGN_REPORT.md` | design document (deliverable 2) |
+| `reports/assets/` | architecture and pattern-routing diagrams (PNG) |
+| `reports/render_reports.py` | Markdown → HTML → PDF build script |
 
-**Repository**: https://github.com/STMIK-Tazkia/uts-update-1/tree/main/Abdullah/islamic-bank-labs
+### Acknowledgements and data statement
+
+All benchmark values in §4 come from the JSON files listed in §3.3. No latency, throughput or ScyllaDB number in this report was typed from memory or copied from another machine. Where a value is an estimate or a production projection, the text says so explicitly. The dataset is synthetic; no real customer or transaction data was used.
+
+---
+
+*End of report.*
