@@ -1,0 +1,24 @@
+{
+  "timestamp": "2026-12-05T23:02:24",
+  "accounts_file": "task2-5dbs\\generated_data\\accounts.csv",
+  "transactions_file": "task2-5dbs\\generated_data\\transactions.csv",
+  "limit": 0,
+  "redis_limit": 100000,
+  "results": [
+    {
+      "db": "Redis",
+      "status": "ok",
+      "accounts": 10000,
+      "accounts_seconds": 0.432,
+      "accounts_rows_per_sec": 23136.2,
+      "transactions": 100000,
+      "transactions_seconds": 18.558,
+      "transactions_rows_per_sec": 5388.4,
+      "redis_ops": 400000,
+      "redis_ops_per_sec": 21553.6,
+      "method": "pipeline: ZADD + ZREMRANGEBYRANK + HSET (last 50/account + global feed)",
+      "note": "Redis stores a serving projection, not all 10M rows; use --redis-limit.",
+      "wall_seconds": 21.158
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+name: five-store benchmark
+
+# Runs the complete five-database matrix on a 16 GB GitHub-hosted runner,
+# which is the environment the lab report's full table refers to. The reduced
+# dataset (10k accounts / 100k transactions) keeps the job under ~20 minutes.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [lab-benchmark-ci]
+    paths:
+      - "Abdullah/islamic-bank-labs/**"
+      - ".github/workflows/five-store-benchmark.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: five-store-benchmark
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      LAB: Abdullah/islamic-bank-labs
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show runner resources
+        run: |
+          nproc
+          free -h
+          df -h /
+
+      - name: Start the five stores
+        working-directory: ${{ env.LAB }}/task2-5dbs
+        run: |
+          docker compose -f docker-compose.dbs.yml up -d --wait --wait-timeout 600 \
+            postgres redis scylla clickhouse opensearch
+          docker compose -f docker-compose.dbs.yml ps
+
+      - name: Create OpenSearch indices
+        working-directory: ${{ env.LAB }}/task2-5dbs
+        run: |
+          docker compose -f docker-compose.dbs.yml --profile tools run --rm -T loader \
+            python ../task2-5dbs/init_opensearch.py --recreate
+
+      - name: Generate the reduced-scale dataset
+        run: |
+          python3 "$LAB/task2-5dbs/generate_data.py" \
+            --accounts 10000 --transactions 100000 \
+            --output "$LAB/task2-5dbs/generated_data"
+
+      - name: Load all five stores and measure write throughput
+        working-directory: ${{ env.LAB }}/task2-5dbs
+        run: |
+          docker compose -f docker-compose.dbs.yml --profile tools run --rm -T loader \
+            python load_data.py \
+              --db all \
+              --accounts-file ../task2-5dbs/generated_data/accounts.csv \
+              --transactions-file ../task2-5dbs/generated_data/transactions.csv \
+              --truncate \
+              --output results/write_throughput.json
+
+      - name: Benchmark 5 stores x 4 patterns
+        working-directory: ${{ env.LAB }}/task2-5dbs
+        run: |
+          docker compose -f docker-compose.dbs.yml --profile tools run --rm -T loader \
+            python benchmark.py \
+              --dbs postgres redis scylla clickhouse opensearch \
+              --patterns point range aggregation fulltext \
+              --warmup 50 --runs 200 --heavy-runs 5 \
+              --include-heavy --force-unsupported \
+              --accounts 10000 --transactions 100000 \
+              --label ci-full \
+              --output results/benchmark_full.json
+
+      - name: Upload raw results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: five-store-results
+          path: ${{ env.LAB }}/task3-benchmark/results/
+          if-no-files-found: warn
+
+      - name: Commit results back to the branch
+        if: success()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$LAB/task3-benchmark/results"
+          if git diff --cached --quiet; then
+            echo "No result changes to commit."
+          else
+            git commit -m "ci: five-store benchmark results [skip ci]"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
+      - name: Stop the stack
+        if: always()
+        working-directory: ${{ env.LAB }}/task2-5dbs
+        run: |
+          docker compose -f docker-compose.dbs.yml --profile tools down -v || true

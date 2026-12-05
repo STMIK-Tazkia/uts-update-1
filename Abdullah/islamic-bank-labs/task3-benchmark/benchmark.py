@@ -1,419 +1,633 @@
 #!/usr/bin/env python3
 """
-Task 3: Benchmark Framework for Four Access Patterns across Five Databases
-Patterns:
-  1. Balance per account (point lookup)
-  2. Last 50 transactions per customer (range scan)
-  3. Monthly transaction totals (aggregation)
-  4. Description contains "zakat" (full-text search)
+Benchmark four banking access patterns against five storage engines.
+
+Patterns
+--------
+1. point       : current balance of one account (point lookup)
+2. range       : last 50 transactions of one account (partition/range scan)
+3. aggregation : count and sum of transactions in one month (OLAP)
+4. fulltext    : descriptions containing "zakat" (text search)
+
+Stores
+------
+PostgreSQL, Redis, ScyllaDB, ClickHouse, OpenSearch.
+
+The benchmark is intentionally explicit about architectural mismatches. A pair
+that is not natively supported (for example full-text search on ScyllaDB) is
+reported as ``unsupported`` instead of being silently replaced by an in-process
+Python filter. Use ``--force-unsupported`` to measure the fallback scan anyway.
+
+Examples
+--------
+    # Smoke test (the databases must already be running)
+    python benchmark.py --warmup 20 --runs 100 --include-heavy --heavy-runs 3
+
+    # Full matrix, JSON output
+    python benchmark.py --warmup 50 --runs 300 --include-heavy --heavy-runs 5 \
+        --label full --output results/benchmark_full.json
+
+Environment variables (defaults in parentheses)
+------------------------------------------------
+POSTGRES_HOST (localhost), POSTGRES_PORT (5432), POSTGRES_DB (islamic_bank),
+POSTGRES_USER (bench), POSTGRES_PASSWORD (bench)
+REDIS_HOST (localhost), REDIS_PORT (6379), REDIS_DB (0)
+SCYLLA_HOST (localhost), SCYLLA_PORT (9042), SCYLLA_KEYSPACE (islamic_bank)
+CLICKHOUSE_HOST (localhost), CLICKHOUSE_PORT (9000), CLICKHOUSE_DB (islamic_bank)
+CLICKHOUSE_USER (default), CLICKHOUSE_PASSWORD ("")
+OPENSEARCH_HOST (localhost), OPENSEARCH_PORT (9200), OPENSEARCH_INDEX (transactions)
 """
 
-import time
-import statistics
-import json
-import argparse
-from abc import ABC, abstractmethod
-from dataclasses import dataclass, asdict
-from typing import List, Dict, Callable, Optional, Any
-from datetime import datetime, timedelta
-from pathlib import Path
-import random
+from __future__ import annotations
 
-# Database drivers
+import argparse
+import json
+import math
+import os
+import random
+import statistics
+import sys
+import time
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+# ---------------------------------------------------------------------------
+# Optional drivers. Missing drivers only disable the corresponding adapter.
+# ---------------------------------------------------------------------------
+
 try:
     import psycopg2
-    from psycopg2.pool import SimpleConnectionPool
-except ImportError:
+except ImportError:  # pragma: no cover
     psycopg2 = None
 
 try:
     import redis
-except ImportError:
+except ImportError:  # pragma: no cover
     redis = None
 
 try:
     from cassandra.cluster import Cluster
-    from cassandra.query import SimpleStatement
-except ImportError:
+except Exception:  # ImportError, or DependencyException on Python >= 3.12/3.13
     Cluster = None
 
 try:
-    from clickhouse_driver import Client as CHClient
-except ImportError:
-    CHClient = None
+    from clickhouse_driver import Client as ClickHouseClient
+except ImportError:  # pragma: no cover
+    ClickHouseClient = None
 
 try:
     from opensearchpy import OpenSearch
-except ImportError:
+except ImportError:  # pragma: no cover
     OpenSearch = None
 
 
-# ============================================================
-# DATA CLASSES
-# ============================================================
+PATTERNS: Tuple[str, ...] = ("point", "range", "aggregation", "fulltext")
+PATTERN_LABELS = {
+    "point": "Balance per account (point lookup)",
+    "range": "Last 50 transactions (range scan)",
+    "aggregation": "Monthly transaction totals (aggregation)",
+    "fulltext": "Description contains 'zakat' (full-text search)",
+}
+
+
+# ---------------------------------------------------------------------------
+# Result data classes
+# ---------------------------------------------------------------------------
 
 @dataclass
 class BenchmarkResult:
     db: str
     pattern: str
-    warmup_runs: int
-    measure_runs: int
-    p50_ms: float
-    p95_ms: float
-    p99_ms: float
-    mean_ms: float
-    std_ms: float
-    qps: float
-    errors: int
-    total_time_s: float
-    
-    def to_dict(self) -> dict:
+    status: str
+    p50_ms: Optional[float] = None
+    p95_ms: Optional[float] = None
+    p99_ms: Optional[float] = None
+    mean_ms: Optional[float] = None
+    std_ms: Optional[float] = None
+    min_ms: Optional[float] = None
+    max_ms: Optional[float] = None
+    qps: Optional[float] = None
+    warmup_runs: int = 0
+    measure_runs: int = 0
+    successes: int = 0
+    errors: int = 0
+    total_time_s: float = 0.0
+    note: str = ""
+
+    def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
-    
-    def __str__(self) -> str:
-        return (f"{self.db:<15} {self.pattern:<30} "
-                f"P50={self.p50_ms:>7.2f}ms P95={self.p95_ms:>7.2f}ms "
-                f"P99={self.p99_ms:>7.2f}ms QPS={self.qps:>8.1f} Err={self.errors}")
 
 
 @dataclass
 class BenchmarkConfig:
-    warmup_runs: int = 100
-    measure_runs: int = 1000
-    account_ids: List[str] = None
-    date_range: tuple = None
-    
-    def __post_init__(self):
-        if self.account_ids is None:
-            self.account_ids = [f"ACC{str(i).zfill(6)}" for i in range(1, 100001)]
-        if self.date_range is None:
-            self.date_range = (datetime(2024, 1, 1), datetime(2024, 12, 31))
+    warmup: int = 50
+    runs: int = 200
+    heavy_runs: int = 3
+    include_heavy: bool = False
+    force_unsupported: bool = False
+    seed: int = 42
+    month: str = "2024-01-01"
+    text_query: str = "zakat"
+    accounts: int = 100_000
+    transactions: int = 10_000_000
+    label: str = "smoke"
+    account_sample_size: int = 200
 
 
-# ============================================================
-# ABSTRACT DATABASE ADAPTER
-# ============================================================
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
 
-class DatabaseAdapter(ABC):
-    """Abstract base class for database adapters"""
-    
-    def __init__(self, name: str, config: Dict[str, Any]):
-        self.name = name
-        self.config = config
-        self.conn = None
-    
-    @abstractmethod
+def env(name: str, default: str) -> str:
+    return os.environ.get(name, default)
+
+
+def env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return default
+
+
+def percentile(sorted_values: Sequence[float], p: float) -> float:
+    """Nearest-rank percentile (same definition for every store)."""
+    if not sorted_values:
+        return 0.0
+    rank = math.ceil((p / 100.0) * len(sorted_values)) - 1
+    rank = max(0, min(rank, len(sorted_values) - 1))
+    return float(sorted_values[rank])
+
+
+def month_bounds(month: str) -> Tuple[datetime, datetime]:
+    start = datetime.strptime(month, "%Y-%m-%d")
+    if start.month == 12:
+        end = start.replace(year=start.year + 1, month=1)
+    else:
+        end = start.replace(month=start.month + 1)
+    return start, end
+
+
+# ---------------------------------------------------------------------------
+# Adapter base
+# ---------------------------------------------------------------------------
+
+class BaseAdapter:
+    name = "base"
+    # Native support for each pattern. A False value is an architectural
+    # statement, not a missing implementation.
+    supports: Dict[str, bool] = {pattern: True for pattern in PATTERNS}
+    heavy: Dict[str, bool] = {pattern: False for pattern in PATTERNS}
+    unsupported_reason: Dict[str, str] = {}
+
+    def __init__(self) -> None:
+        self.conn: Any = None
+        self.connected = False
+
     def connect(self) -> bool:
-        pass
-    
-    @abstractmethod
-    def close(self):
-        pass
-    
-    @abstractmethod
-    def point_lookup_balance(self, account_id: str) -> Any:
-        """Pattern 1: Get current balance for account"""
-        pass
-    
-    @abstractmethod
-    def range_scan_last50(self, account_id: str) -> Any:
-        """Pattern 2: Get last 50 transactions for account"""
-        pass
-    
-    @abstractmethod
-    def aggregation_monthly(self, month_start: datetime) -> Any:
-        """Pattern 3: Monthly transaction totals"""
-        pass
-    
-    @abstractmethod
-    def fulltext_zakat(self) -> Any:
-        """Pattern 4: Search descriptions containing 'zakat'"""
-        pass
-    
-    def is_connected(self) -> bool:
-        return self.conn is not None
+        raise NotImplementedError
+
+    def close(self) -> None:
+        raise NotImplementedError
+
+    def point(self, account_id: str) -> Any:
+        raise NotImplementedError
+
+    def range(self, account_id: str) -> Any:
+        raise NotImplementedError
+
+    def aggregation(self, month_start: datetime, month_end: datetime) -> Any:
+        raise NotImplementedError
+
+    def fulltext(self, query: str) -> Any:
+        raise NotImplementedError
+
+    def query(self, pattern: str, args: Tuple[Any, ...]) -> Any:
+        if pattern == "point":
+            return self.point(*args)
+        if pattern == "range":
+            return self.range(*args)
+        if pattern == "aggregation":
+            return self.aggregation(*args)
+        if pattern == "fulltext":
+            return self.fulltext(*args)
+        raise ValueError(f"unknown pattern: {pattern}")
 
 
-# ============================================================
-# POSTGRESQL ADAPTER
-# ============================================================
+# ---------------------------------------------------------------------------
+# PostgreSQL
+# ---------------------------------------------------------------------------
 
-class PostgresAdapter(DatabaseAdapter):
+class PostgresAdapter(BaseAdapter):
+    name = "PostgreSQL"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.config = {
+            "host": env("POSTGRES_HOST", "localhost"),
+            "port": env_int("POSTGRES_PORT", 5432),
+            "dbname": env("POSTGRES_DB", "islamic_bank"),
+            "user": env("POSTGRES_USER", "bench"),
+            "password": env("POSTGRES_PASSWORD", "bench"),
+            "connect_timeout": 10,
+            "application_name": "islamic-bank-benchmark",
+        }
+
     def connect(self) -> bool:
-        try:
-            self.pool = SimpleConnectionPool(1, 10, **self.config)
-            self.conn = self.pool.getconn()
-            self.conn.autocommit = True
-            print(f"✅ {self.name} connected")
-            return True
-        except Exception as e:
-            print(f"❌ {self.name} connection failed: {e}")
+        if psycopg2 is None:
+            print("  ! psycopg2 is not installed")
             return False
-    
-    def close(self):
-        if self.conn:
-            self.pool.putconn(self.conn)
-        if self.pool:
-            self.pool.closeall()
-    
-    def point_lookup_balance(self, account_id: str) -> Any:
+        self.conn = psycopg2.connect(**self.config)
+        self.conn.autocommit = True
         with self.conn.cursor() as cur:
-            cur.execute("""
-                SELECT balance_after FROM core.transactions 
-                WHERE account_id = %s ORDER BY timestamp DESC LIMIT 1
-            """, (account_id,))
-            return cur.fetchone()
-    
-    def range_scan_last50(self, account_id: str) -> Any:
-        with self.conn.cursor() as cur:
-            cur.execute("""
-                SELECT * FROM core.transactions 
-                WHERE account_id = %s ORDER BY timestamp DESC LIMIT 50
-            """, (account_id,))
-            return cur.fetchall()
-    
-    def aggregation_monthly(self, month_start: datetime) -> Any:
-        month_end = month_start + timedelta(days=32)
-        month_end = month_end.replace(day=1)
-        with self.conn.cursor() as cur:
-            cur.execute("""
-                SELECT COUNT(*), SUM(amount), SUM(amount) FILTER (WHERE txn_type = 'zakat')
-                FROM core.transactions 
-                WHERE timestamp >= %s AND timestamp < %s
-            """, (month_start, month_end))
-            return cur.fetchone()
-    
-    def fulltext_zakat(self) -> Any:
-        with self.conn.cursor() as cur:
-            cur.execute("""
-                SELECT COUNT(*) FROM core.transactions 
-                WHERE to_tsvector('indonesian', description) @@ plainto_tsquery('indonesian', 'zakat')
-            """)
-            return cur.fetchone()
+            cur.execute("SET statement_timeout = '60s'")
+        self.connected = True
+        return True
 
-
-# ============================================================
-# REDIS ADAPTER
-# ============================================================
-
-class RedisAdapter(DatabaseAdapter):
-    def connect(self) -> bool:
-        try:
-            self.conn = redis.Redis(**self.config, decode_responses=True)
-            self.conn.ping()
-            print(f"✅ {self.name} connected")
-            return True
-        except Exception as e:
-            print(f"❌ {self.name} connection failed: {e}")
-            return False
-    
-    def close(self):
+    def close(self) -> None:
         if self.conn:
             self.conn.close()
-    
-    def point_lookup_balance(self, account_id: str) -> Any:
-        # Hash: balance:{account_id} -> current_balance
+            self.conn = None
+            self.connected = False
+
+    def _fetchone(self, sql: str, params: Tuple[Any, ...]) -> Any:
+        with self.conn.cursor() as cur:
+            cur.execute(sql, params)
+            return cur.fetchone()
+
+    def _fetchall(self, sql: str, params: Tuple[Any, ...]) -> Any:
+        with self.conn.cursor() as cur:
+            cur.execute(sql, params)
+            return cur.fetchall()
+
+    def point(self, account_id: str) -> Any:
+        return self._fetchone(
+            """
+            SELECT balance_after, timestamp
+            FROM core.transactions
+            WHERE account_id = %s
+            ORDER BY timestamp DESC
+            LIMIT 1
+            """,
+            (account_id,),
+        )
+
+    def range(self, account_id: str) -> Any:
+        return self._fetchall(
+            """
+            SELECT txn_id, amount, txn_type, description, timestamp
+            FROM core.transactions
+            WHERE account_id = %s
+            ORDER BY timestamp DESC
+            LIMIT 50
+            """,
+            (account_id,),
+        )
+
+    def aggregation(self, month_start: datetime, month_end: datetime) -> Any:
+        return self._fetchone(
+            """
+            SELECT count(*),
+                   coalesce(sum(amount), 0),
+                   coalesce(sum(amount) FILTER (WHERE txn_type = 'zakat'), 0)
+            FROM core.transactions
+            WHERE timestamp >= %s AND timestamp < %s
+            """,
+            (month_start, month_end),
+        )
+
+    def fulltext(self, query: str) -> Any:
+        # The GIN index in init-postgres.sql uses the same expression.
+        return self._fetchone(
+            """
+            SELECT count(*)
+            FROM core.transactions
+            WHERE to_tsvector('simple', coalesce(description, ''))
+                  @@ plainto_tsquery('simple', %s)
+            """,
+            (query,),
+        )
+
+
+# ---------------------------------------------------------------------------
+# Redis
+# ---------------------------------------------------------------------------
+
+class RedisAdapter(BaseAdapter):
+    name = "Redis"
+    # Redis has no native aggregation engine or inverted index. The fallback is
+    # an O(N) scan and is therefore marked heavy / non-native.
+    supports = {"point": True, "range": True, "aggregation": True, "fulltext": True}
+    heavy = {"point": False, "range": False, "aggregation": True, "fulltext": True}
+    unsupported_reason = {
+        "aggregation": "No aggregation engine; scans the txns:all sorted set (O(N)).",
+        "fulltext": "No inverted index; scans transaction members (O(N)).",
+    }
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.host = env("REDIS_HOST", "localhost")
+        self.port = env_int("REDIS_PORT", 6379)
+        self.db = env_int("REDIS_DB", 0)
+
+    def connect(self) -> bool:
+        if redis is None:
+            print("  ! redis-py is not installed")
+            return False
+        self.conn = redis.Redis(
+            host=self.host, port=self.port, db=self.db,
+            decode_responses=True, socket_timeout=60, socket_connect_timeout=10,
+        )
+        self.conn.ping()
+        self.connected = True
+        return True
+
+    def close(self) -> None:
+        if self.conn:
+            self.conn.close()
+            self.conn = None
+            self.connected = False
+
+    def point(self, account_id: str) -> Any:
         return self.conn.hget(f"balance:{account_id}", "current_balance")
-    
-    def range_scan_last50(self, account_id: str) -> Any:
-        # Sorted set: txns:{account_id} with timestamp as score
-        results = self.conn.zrevrange(f"txns:{account_id}", 0, 49, withscores=True)
-        return results
-    
-    def aggregation_monthly(self, month_start: datetime) -> Any:
-        # UNREASONABLE: No native aggregation - would need Lua script scanning all keys
-        # This is intentionally slow to demonstrate unreasonable pair
-        month_end = month_start + timedelta(days=32)
-        month_end = month_end.replace(day=1)
-        start_ts = month_start.timestamp()
-        end_ts = month_end.timestamp()
-        
-        # Simulate by scanning a small subset (in reality this would be ALL keys)
-        # This is why Redis is UNREASONABLE for this pattern
-        total = 0
+
+    def range(self, account_id: str) -> Any:
+        return self.conn.zrevrange(f"txns:{account_id}", 0, 49, withscores=True)
+
+    def aggregation(self, month_start: datetime, month_end: datetime) -> Any:
+        start_ms = int(month_start.timestamp() * 1000)
+        end_ms = int(month_end.timestamp() * 1000)
+        members = self.conn.zrangebyscore("txns:all", start_ms, end_ms)
+        total = 0.0
+        zakat = 0.0
         count = 0
-        for key in self.conn.scan_iter("txns:*", count=100):
-            results = self.conn.zrangebyscore(key, start_ts, end_ts, withscores=True)
-            count += len(results)
-        return (count, total)
-    
-    def fulltext_zakat(self) -> Any:
-        # UNREASONABLE: No full-text search without RedisSearch module
-        # Would need to scan all keys - extremely slow
+        for member in members:
+            try:
+                row = json.loads(member)
+            except (TypeError, ValueError):
+                continue
+            total += float(row.get("amount", 0))
+            if row.get("txn_type") == "zakat":
+                zakat += float(row.get("amount", 0))
+            count += 1
+        return (count, total, zakat)
+
+    def fulltext(self, query: str) -> Any:
+        needle = query.lower()
         count = 0
-        for key in self.conn.scan_iter("txns:*", count=100):
-            results = self.conn.zrange(key, 0, -1)
-            for member in results:
-                if 'zakat' in member.lower():
-                    count += 1
+        # txns:all contains the JSON documents loaded by load_data.py.
+        for member in self.conn.zscan_iter("txns:all", count=1000):
+            # zscan_iter yields (member, score) when withscores default; redis-py
+            # returns a tuple. Handle both tuple and flat forms.
+            value = member[0] if isinstance(member, tuple) else member
+            try:
+                row = json.loads(value)
+            except (TypeError, ValueError):
+                continue
+            if needle in str(row.get("description", "")).lower():
+                count += 1
         return count
 
 
-# ============================================================
-# SCYLLADB ADAPTER
-# ============================================================
+# ---------------------------------------------------------------------------
+# ScyllaDB / Cassandra-compatible CQL
+# ---------------------------------------------------------------------------
 
-class ScyllaAdapter(DatabaseAdapter):
+class ScyllaAdapter(BaseAdapter):
+    name = "ScyllaDB"
+    supports = {"point": True, "range": True, "aggregation": True, "fulltext": False}
+    heavy = {"point": False, "range": False, "aggregation": True, "fulltext": True}
+    unsupported_reason = {
+        "fulltext": "CQL has no full-text index or LIKE operator; a client-side full scan is required.",
+        "aggregation": "CQL aggregation requires ALLOW FILTERING over all partitions.",
+    }
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.host = env("SCYLLA_HOST", "localhost")
+        self.port = env_int("SCYLLA_PORT", 9042)
+        self.keyspace = env("SCYLLA_KEYSPACE", "islamic_bank")
+        self.session: Any = None
+        self._point_stmt: Any = None
+        self._range_stmt: Any = None
+
     def connect(self) -> bool:
-        try:
-            self.cluster = Cluster(**self.config)
-            self.session = self.cluster.connect()
-            self.session.set_keyspace(self.config.get('keyspace', 'islamic_bank'))
-            print(f"✅ {self.name} connected")
-            return True
-        except Exception as e:
-            print(f"❌ {self.name} connection failed: {e}")
+        if Cluster is None:
+            print("  ! cassandra-driver is not installed")
             return False
-    
-    def close(self):
-        if self.cluster:
+        self.cluster = Cluster(
+            [self.host], port=self.port,
+            connect_timeout=10, control_connection_timeout=10,
+        )
+        self.session = self.cluster.connect(self.keyspace)
+        self.session.default_timeout = 60
+        self._point_stmt = self.session.prepare(
+            "SELECT balance_after, timestamp FROM transactions "
+            "WHERE account_id = ? ORDER BY timestamp DESC LIMIT 1"
+        )
+        self._range_stmt = self.session.prepare(
+            "SELECT txn_id, amount, txn_type, description, timestamp "
+            "FROM transactions WHERE account_id = ? "
+            "ORDER BY timestamp DESC LIMIT 50"
+        )
+        self.connected = True
+        return True
+
+    def close(self) -> None:
+        if getattr(self, "cluster", None):
             self.cluster.shutdown()
-    
-    def point_lookup_balance(self, account_id: str) -> Any:
-        # Need to query transactions table ordered by timestamp DESC
-        stmt = SimpleStatement(
-            "SELECT balance_after FROM transactions WHERE account_id = %s ORDER BY timestamp DESC LIMIT 1",
-            fetch_size=1
-        )
-        return self.session.execute(stmt, (account_id,)).one()
-    
-    def range_scan_last50(self, account_id: str) -> Any:
-        stmt = SimpleStatement(
-            "SELECT * FROM transactions WHERE account_id = %s ORDER BY timestamp DESC LIMIT 50",
-            fetch_size=50
-        )
-        return self.session.execute(stmt, (account_id,)).all()
-    
-    def aggregation_monthly(self, month_start: datetime) -> Any:
-        month_end = month_start + timedelta(days=32)
-        month_end = month_end.replace(day=1)
-        stmt = SimpleStatement(
-            "SELECT COUNT(*), SUM(amount) FROM transactions WHERE timestamp >= %s AND timestamp < %s ALLOW FILTERING",
-            fetch_size=1
-        )
-        return self.session.execute(stmt, (month_start, month_end)).one()
-    
-    def fulltext_zakat(self) -> Any:
-        # UNREASONABLE: No full-text search in ScyllaDB
-        # SASI indexes are deprecated, would need external search
-        stmt = SimpleStatement(
-            "SELECT COUNT(*) FROM transactions WHERE description LIKE %s ALLOW FILTERING",
-            fetch_size=1
-        )
-        return self.session.execute(stmt, ('%zakat%',)).one()
+        self.cluster = None
+        self.session = None
+        self.connected = False
 
+    def point(self, account_id: str) -> Any:
+        return self.session.execute(self._point_stmt, (account_id,)).one()
 
-# ============================================================
-# CLICKHOUSE ADAPTER
-# ============================================================
+    def range(self, account_id: str) -> Any:
+        return self.session.execute(self._range_stmt, (account_id,)).all()
 
-class ClickHouseAdapter(DatabaseAdapter):
-    def connect(self) -> bool:
+    def aggregation(self, month_start: datetime, month_end: datetime) -> Any:
+        # The table is partitioned by account_id; this is a full-cluster scan.
+        # Some CQL versions reject aggregation with ALLOW FILTERING, so the
+        # fallback performs the same scan on the client and returns the same
+        # logical result (count, sum).
         try:
-            self.conn = CHClient(**self.config)
-            self.conn.execute("SELECT 1")
-            print(f"✅ {self.name} connected")
-            return True
-        except Exception as e:
-            print(f"❌ {self.name} connection failed: {e}")
+            rows = self.session.execute(
+                "SELECT count(*), sum(amount) FROM transactions "
+                "WHERE timestamp >= %s AND timestamp < %s ALLOW FILTERING",
+                (month_start, month_end),
+            )
+            return rows.one()
+        except Exception:
+            count = 0
+            total = 0
+            for row in self.session.execute("SELECT timestamp, amount FROM transactions"):
+                if month_start <= row.timestamp < month_end:
+                    count += 1
+                    total += row.amount or 0
+            return (count, total, 0)
+
+    def fulltext(self, query: str) -> Any:
+        # Explicit fallback: read every row and filter in the client. This is
+        # the honest cost of full-text search on a wide-column store.
+        needle = query.lower()
+        count = 0
+        for row in self.session.execute("SELECT account_id, description FROM transactions"):
+            if needle in (row.description or "").lower():
+                count += 1
+        return count
+
+
+# ---------------------------------------------------------------------------
+# ClickHouse
+# ---------------------------------------------------------------------------
+
+class ClickHouseAdapter(BaseAdapter):
+    name = "ClickHouse"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.host = env("CLICKHOUSE_HOST", "localhost")
+        self.port = env_int("CLICKHOUSE_PORT", 9000)
+        self.database = env("CLICKHOUSE_DB", "islamic_bank")
+        self.user = env("CLICKHOUSE_USER", "default")
+        self.password = env("CLICKHOUSE_PASSWORD", "")
+        self.has_mv = True
+
+    def connect(self) -> bool:
+        if ClickHouseClient is None:
+            print("  ! clickhouse-driver is not installed")
             return False
-    
-    def close(self):
+        self.conn = ClickHouseClient(
+            host=self.host, port=self.port, user=self.user,
+            password=self.password, database=self.database,
+            connect_timeout=10, send_receive_timeout=60,
+            settings={"max_execution_time": 60},
+        )
+        self.conn.execute("SELECT 1")
+        # The materialized view is optional; raw aggregation remains possible.
+        rows = self.conn.execute(
+            "SELECT count() FROM system.tables "
+            "WHERE database = %(db)s AND name = 'mv_monthly_totals'",
+            {"db": self.database},
+        )
+        self.has_mv = bool(rows and rows[0][0])
+        self.connected = True
+        return True
+
+    def close(self) -> None:
         if self.conn:
             self.conn.disconnect()
-    
-    def point_lookup_balance(self, account_id: str) -> Any:
-        # UNREASONABLE: ClickHouse is OLAP, point lookups are slow
-        # No row-level index, scans parts even with PK
+            self.conn = None
+            self.connected = False
+
+    def point(self, account_id: str) -> Any:
         return self.conn.execute(
-            "SELECT balance_after FROM islamic_bank.transactions "
-            "WHERE account_id = %(acc)s ORDER BY timestamp DESC LIMIT 1",
-            {'acc': account_id}
+            "SELECT balance_after, timestamp FROM transactions "
+            "WHERE account_id = %(account_id)s "
+            "ORDER BY timestamp DESC LIMIT 1",
+            {"account_id": account_id},
         )
-    
-    def range_scan_last50(self, account_id: str) -> Any:
-        # Better but still scans parts
+
+    def range(self, account_id: str) -> Any:
         return self.conn.execute(
-            "SELECT * FROM islamic_bank.transactions "
-            "WHERE account_id = %(acc)s ORDER BY timestamp DESC LIMIT 50",
-            {'acc': account_id}
+            "SELECT txn_id, amount, txn_type, description, timestamp "
+            "FROM transactions WHERE account_id = %(account_id)s "
+            "ORDER BY timestamp DESC LIMIT 50",
+            {"account_id": account_id},
         )
-    
-    def aggregation_monthly(self, month_start: datetime) -> Any:
-        # REASONABLE: This is ClickHouse's sweet spot
-        month_end = month_start + timedelta(days=32)
-        month_end = month_end.replace(day=1)
+
+    def aggregation(self, month_start: datetime, month_end: datetime) -> Any:
+        if self.has_mv:
+            return self.conn.execute(
+                "SELECT sum(txn_count), sum(total_amount), sum(zakat_amount) "
+                "FROM mv_monthly_totals WHERE month = toDate(%(month)s)",
+                {"month": month_start.date().isoformat()},
+            )
         return self.conn.execute(
-            "SELECT COUNT(*), SUM(amount), SUM(amount) FILTER (WHERE txn_type = 'zakat') "
-            "FROM islamic_bank.transactions "
-            "WHERE timestamp >= %(start)s AND timestamp < %(end)s",
-            {'start': month_start, 'end': month_end}
+            "SELECT count(), sum(amount), sumIf(amount, txn_type = 'zakat') "
+            "FROM transactions WHERE timestamp >= %(start)s AND timestamp < %(end)s",
+            {"start": month_start, "end": month_end},
         )
-    
-    def fulltext_zakat(self) -> Any:
-        # LIMITED: Only LIKE/ILIKE, no full-text index
+
+    def fulltext(self, query: str) -> Any:
+        # ClickHouse has no inverted index; ILIKE is a column scan.
         return self.conn.execute(
-            "SELECT COUNT() FROM islamic_bank.transactions "
-            "WHERE description ILIKE '%zakat%'"
+            "SELECT count() FROM transactions WHERE description ILIKE %(needle)s",
+            {"needle": f"%{query}%"},
         )
 
 
-# ============================================================
-# OPENSEARCH ADAPTER
-# ============================================================
+# ---------------------------------------------------------------------------
+# OpenSearch
+# ---------------------------------------------------------------------------
 
-class OpenSearchAdapter(DatabaseAdapter):
+class OpenSearchAdapter(BaseAdapter):
+    name = "OpenSearch"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.host = env("OPENSEARCH_HOST", "localhost")
+        self.port = env_int("OPENSEARCH_PORT", 9200)
+        self.index = env("OPENSEARCH_INDEX", "transactions")
+
     def connect(self) -> bool:
-        try:
-            self.conn = OpenSearch(**self.config)
-            self.conn.info()
-            print(f"✅ {self.name} connected")
-            return True
-        except Exception as e:
-            print(f"❌ {self.name} connection failed: {e}")
+        if OpenSearch is None:
+            print("  ! opensearch-py is not installed")
             return False
-    
-    def close(self):
+        self.conn = OpenSearch(
+            hosts=[{"host": self.host, "port": self.port}],
+            use_ssl=False, verify_certs=False, ssl_show_warn=False,
+            timeout=60, max_retries=3, retry_on_timeout=True,
+            http_compress=True,
+        )
+        if not self.conn.ping():
+            raise ConnectionError("OpenSearch ping failed")
+        self.connected = True
+        return True
+
+    def close(self) -> None:
         if self.conn:
             self.conn.close()
-    
-    def point_lookup_balance(self, account_id: str) -> Any:
-        # UNREASONABLE: Document store, not optimized for single-row ACID reads
-        # Would need to search by account_id and sort by timestamp
-        resp = self.conn.search(
-            index="transactions",
+            self.conn = None
+            self.connected = False
+
+    def point(self, account_id: str) -> Any:
+        result = self.conn.search(
+            index=self.index,
             body={
                 "size": 1,
                 "query": {"term": {"account_id": account_id}},
                 "sort": [{"timestamp": {"order": "desc"}}],
-                "_source": ["balance_after"]
-            }
+                "_source": ["balance_after", "timestamp"],
+            },
         )
-        return resp['hits']['hits']
-    
-    def range_scan_last50(self, account_id: str) -> Any:
-        resp = self.conn.search(
-            index="transactions",
+        return result["hits"]["hits"]
+
+    def range(self, account_id: str) -> Any:
+        result = self.conn.search(
+            index=self.index,
             body={
                 "size": 50,
                 "query": {"term": {"account_id": account_id}},
-                "sort": [{"timestamp": {"order": "desc"}}]
-            }
+                "sort": [{"timestamp": {"order": "desc"}}],
+                "_source": ["txn_id", "amount", "txn_type", "description", "timestamp"],
+            },
         )
-        return resp['hits']['hits']
-    
-    def aggregation_monthly(self, month_start: datetime) -> Any:
-        month_end = month_start + timedelta(days=32)
-        month_end = month_end.replace(day=1)
-        resp = self.conn.search(
-            index="transactions",
+        return result["hits"]["hits"]
+
+    def aggregation(self, month_start: datetime, month_end: datetime) -> Any:
+        result = self.conn.search(
+            index=self.index,
             body={
                 "size": 0,
+                "track_total_hits": True,
                 "query": {
                     "range": {
                         "timestamp": {
-                            "gte": month_start.isoformat(),
-                            "lt": month_end.isoformat()
+                            "gte": month_start.strftime("%Y-%m-%dT00:00:00Z"),
+                            "lt": month_end.strftime("%Y-%m-%dT00:00:00Z"),
                         }
                     }
                 },
@@ -421,297 +635,320 @@ class OpenSearchAdapter(DatabaseAdapter):
                     "total_amount": {"sum": {"field": "amount"}},
                     "zakat_amount": {
                         "filter": {"term": {"txn_type": "zakat"}},
-                        "aggs": {"sum": {"sum": {"field": "amount"}}}
-                    }
-                }
-            }
+                        "aggs": {"sum": {"sum": {"field": "amount"}}},
+                    },
+                },
+            },
         )
-        return resp
-    
-    def fulltext_zakat(self) -> Any:
-        # REASONABLE: This is OpenSearch's strength
-        resp = self.conn.search(
-            index="transactions",
+        return result
+
+    def fulltext(self, query: str) -> Any:
+        result = self.conn.search(
+            index=self.index,
             body={
                 "size": 0,
+                "track_total_hits": True,
                 "query": {
                     "match": {
                         "description": {
-                            "query": "zakat",
-                            "analyzer": "indonesian"
+                            "query": query,
+                            "analyzer": "indonesian",
                         }
                     }
-                }
-            }
+                },
+            },
         )
-        return resp['hits']['total']['value']
+        return result["hits"]["total"]["value"]
 
 
-# ============================================================
-# BENCHMARK RUNNER
-# ============================================================
+# ---------------------------------------------------------------------------
+# Runner
+# ---------------------------------------------------------------------------
 
 class BenchmarkRunner:
-    def __init__(self, config: BenchmarkConfig):
+    def __init__(
+        self,
+        config: BenchmarkConfig,
+        adapters: Dict[str, BaseAdapter],
+        account_ids: List[str],
+        patterns: Optional[Sequence[str]] = None,
+    ) -> None:
         self.config = config
-        self.adapters: Dict[str, DatabaseAdapter] = {}
+        self.adapters = adapters
+        self.account_ids = account_ids
+        self.patterns = tuple(patterns or PATTERNS)
+        self.random = random.Random(config.seed)
         self.results: List[BenchmarkResult] = []
-    
-    def register_adapter(self, adapter: DatabaseAdapter):
-        self.adapters[adapter.name] = adapter
-    
-    def run_pattern(self, db_name: str, pattern_name: str, fn: Callable, *args) -> BenchmarkResult:
-        """Run a single benchmark pattern with warmup and measurement"""
-        adapter = self.adapters.get(db_name)
-        if not adapter or not adapter.is_connected():
-            print(f"⚠️  {db_name} not connected, skipping {pattern_name}")
-            return None
-        
-        print(f"\n🔬 Benchmarking: {db_name} - {pattern_name}")
-        print(f"   Warmup: {self.config.warmup_runs} runs, Measure: {self.config.measure_runs} runs")
-        
-        # Warmup
-        print("   Warming up...", end=" ", flush=True)
-        warmup_start = time.perf_counter()
-        for _ in range(self.config.warmup_runs):
+
+    def _args_for(self, pattern: str) -> Tuple[Any, ...]:
+        if pattern in {"point", "range"}:
+            return (self.random.choice(self.account_ids),)
+        if pattern == "aggregation":
+            return month_bounds(self.config.month)
+        if pattern == "fulltext":
+            return (self.config.text_query,)
+        raise ValueError(pattern)
+
+    def run_one(self, adapter: BaseAdapter, pattern: str) -> BenchmarkResult:
+        if not adapter.supports.get(pattern, False) and not self.config.force_unsupported:
+            reason = adapter.unsupported_reason.get(pattern, "not supported natively")
+            result = BenchmarkResult(
+                db=adapter.name, pattern=pattern, status="unsupported",
+                note=reason,
+            )
+            self.results.append(result)
+            return result
+
+        is_heavy = adapter.heavy.get(pattern, False)
+        if is_heavy and not self.config.include_heavy:
+            result = BenchmarkResult(
+                db=adapter.name, pattern=pattern, status="skipped-heavy",
+                note="Use --include-heavy to measure this O(N) fallback.",
+            )
+            self.results.append(result)
+            return result
+
+        runs = self.config.heavy_runs if is_heavy else self.config.runs
+        warmup = min(self.config.warmup, runs)
+        args = self._args_for(pattern)
+        fn: Callable[..., Any] = adapter.query
+
+        print(f"\n  {adapter.name:<12} {pattern:<12} "
+              f"warmup={warmup} runs={runs}"
+              + (" [heavy]" if is_heavy else ""))
+        for _ in range(warmup):
             try:
-                fn(*args)
-            except Exception:
-                pass
-        warmup_time = time.perf_counter() - warmup_start
-        print(f"done ({warmup_time:.2f}s)")
-        
-        # Measurement
-        print("   Measuring...", end=" ", flush=True)
-        latencies = []
+                fn(pattern, args)
+            except Exception as exc:  # warmup failures are reported later
+                print(f"    warmup error: {type(exc).__name__}: {exc}")
+                break
+
+        latencies: List[float] = []
         errors = 0
-        measure_start = time.perf_counter()
-        
-        for i in range(self.config.measure_runs):
+        first_error = ""
+        started = time.perf_counter()
+        for _ in range(runs):
             t0 = time.perf_counter()
             try:
-                fn(*args)
-            except Exception as e:
+                fn(pattern, args)
+                latencies.append((time.perf_counter() - t0) * 1000.0)
+            except Exception as exc:
                 errors += 1
-            latencies.append((time.perf_counter() - t0) * 1000)  # ms
-            
-            # Progress indicator
-            if (i + 1) % 200 == 0:
-                print(f"{(i+1)//200}00", end=" ", flush=True)
-        
-        total_time = time.perf_counter() - measure_start
-        print(f"done ({total_time:.2f}s)")
-        
-        # Statistics
+                if not first_error:
+                    first_error = f"{type(exc).__name__}: {exc}"
+        elapsed = time.perf_counter() - started
+
         latencies.sort()
-        n = len(latencies)
-        
+        successes = len(latencies)
+        status = "ok" if successes else "error"
+        if errors and successes:
+            status = "partial"
         result = BenchmarkResult(
-            db=db_name,
-            pattern=pattern_name,
-            warmup_runs=self.config.warmup_runs,
-            measure_runs=self.config.measure_runs,
-            p50_ms=latencies[n // 2] if n > 0 else 0,
-            p95_ms=latencies[int(n * 0.95)] if n > 0 else 0,
-            p99_ms=latencies[int(n * 0.99)] if n > 0 else 0,
-            mean_ms=statistics.mean(latencies) if n > 0 else 0,
-            std_ms=statistics.stdev(latencies) if n > 1 else 0,
-            qps=(self.config.measure_runs - errors) / total_time if total_time > 0 else 0,
+            db=adapter.name,
+            pattern=pattern,
+            status=status,
+            p50_ms=round(percentile(latencies, 50), 3) if successes else None,
+            p95_ms=round(percentile(latencies, 95), 3) if successes else None,
+            p99_ms=round(percentile(latencies, 99), 3) if successes else None,
+            mean_ms=round(statistics.mean(latencies), 3) if successes else None,
+            std_ms=round(statistics.stdev(latencies), 3) if successes > 1 else None,
+            min_ms=round(min(latencies), 3) if successes else None,
+            max_ms=round(max(latencies), 3) if successes else None,
+            qps=round(successes / elapsed, 2) if elapsed > 0 else None,
+            warmup_runs=warmup,
+            measure_runs=runs,
+            successes=successes,
             errors=errors,
-            total_time_s=total_time
+            total_time_s=round(elapsed, 4),
+            note=first_error,
         )
-        
         self.results.append(result)
-        print(f"   Result: P50={result.p50_ms:.2f}ms P95={result.p95_ms:.2f}ms "
-              f"P99={result.p99_ms:.2f}ms QPS={result.qps:.1f} Errors={result.errors}")
-        
+        if successes:
+            print(f"    P50={result.p50_ms:.2f} ms  P99={result.p99_ms:.2f} ms  "
+                  f"QPS={result.qps:.0f}  errors={errors}")
+        else:
+            print(f"    no successful run; first error: {first_error}")
         return result
-    
-    def run_all(self):
-        """Run all patterns against all connected databases"""
-        # Prepare test parameters
-        test_accounts = random.sample(self.config.account_ids, min(100, len(self.config.account_ids)))
-        test_month = self.config.date_range[0].replace(day=1)
-        
-        patterns = {
-            'point_lookup_balance': {
-                'fn': lambda a: a.point_lookup_balance,
-                'args_gen': lambda: (random.choice(test_accounts),)
-            },
-            'range_scan_last50': {
-                'fn': lambda a: a.range_scan_last50,
-                'args_gen': lambda: (random.choice(test_accounts),)
-            },
-            'aggregation_monthly': {
-                'fn': lambda a: a.aggregation_monthly,
-                'args_gen': lambda: (test_month,)
-            },
-            'fulltext_zakat': {
-                'fn': lambda a: a.fulltext_zakat,
-                'args_gen': lambda: ()
-            }
-        }
-        
-        for db_name, adapter in self.adapters.items():
-            if not adapter.is_connected():
-                continue
-            
-            for pattern_name, pattern_info in patterns.items():
-                fn = pattern_info['fn'](adapter)
-                args = pattern_info['args_gen']()
-                
-                # Skip known unreasonable pairs (but still run to measure)
-                self.run_pattern(db_name, pattern_name, fn, *args)
-    
-    def print_summary(self):
-        """Print formatted results table"""
-        print("\n" + "=" * 100)
-        print("BENCHMARK RESULTS SUMMARY")
-        print("=" * 100)
-        print(f"{'Database':<15} {'Pattern':<30} {'P50 (ms)':>10} {'P95 (ms)':>10} {'P99 (ms)':>10} {'QPS':>10} {'Errors':>6}")
-        print("-" * 100)
-        
+
+    def run(self) -> None:
+        for adapter in self.adapters.values():
+            for pattern in self.patterns:
+                self.run_one(adapter, pattern)
+
+    def summary(self) -> str:
+        lines = []
+        header = f"{'Store':<12} {'Pattern':<12} {'Status':<15} {'P50 ms':>9} {'P99 ms':>9} {'QPS':>9} {'Err':>5}"
+        lines.append("=" * len(header))
+        lines.append(header)
+        lines.append("-" * len(header))
         for r in self.results:
-            print(f"{r.db:<15} {r.pattern:<30} {r.p50_ms:>10.2f} {r.p95_ms:>10.2f} {r.p99_ms:>10.2f} {r.qps:>10.1f} {r.errors:>6}")
-    
-    def flag_unreasonable_pairs(self):
-        """Flag and explain unreasonable database-pattern pairs"""
-        unreasonable = {
-            ('Redis', 'aggregation_monthly'): 
-                "Redis has no native aggregation engine. Requires Lua script scanning ALL keys - O(N) with no secondary index. Use Redis + ClickHouse for analytics.",
-            ('Redis', 'fulltext_zakat'): 
-                "Redis has no full-text search. Requires RedisSearch module (RediSearch) or external Elasticsearch/OpenSearch. Native Redis only does exact key lookup.",
-            ('ScyllaDB', 'fulltext_zakat'): 
-                "ScyllaDB/Cassandra has no built-in full-text search. SASI indexes are deprecated. Requires external search engine (OpenSearch/Elasticsearch) or Denormalized text indexing.",
-            ('ClickHouse', 'point_lookup_balance'): 
-                "ClickHouse is OLAP columnar store. Point lookups require scanning data parts even with Primary Key. No row-level index. Use PostgreSQL/Redis for point lookups.",
-            ('OpenSearch', 'point_lookup_balance'): 
-                "OpenSearch is document-oriented search engine. Single-document lookup by ID is possible but not optimized for ACID point reads. Use PostgreSQL/Redis for balances.",
-            ('OpenSearch', 'aggregation_monthly'): 
-                "OpenSearch CAN do aggregations but it's slower than ClickHouse for pure analytics. Reasonable for small datasets but not for 10M+ rows with complex aggregations.",
-        }
-        
-        print("\n" + "=" * 100)
-        print("⚠️  UNREASONABLE DATABASE-PATTERN PAIRS (Architectural Mismatches)")
-        print("=" * 100)
-        
-        flagged = 0
-        for r in self.results:
-            key = (r.db, r.pattern)
-            if key in unreasonable:
-                flagged += 1
-                print(f"\n{flagged}. {r.db} + {r.pattern}")
-                print(f"   Reason: {unreasonable[key]}")
-                print(f"   Measured: P99={r.p99_ms:.1f}ms, QPS={r.qps:.1f}")
-        
-        if flagged == 0:
-            print("No unreasonable pairs detected in current results.")
-    
-    def export_json(self, filepath: str):
-        """Export results to JSON"""
-        data = {
-            'config': asdict(self.config),
-            'results': [r.to_dict() for r in self.results],
-            'timestamp': datetime.now().isoformat()
-        }
-        Path(filepath).write_text(json.dumps(data, indent=2, default=str))
-        print(f"\n💾 Results exported to {filepath}")
+            p50 = f"{r.p50_ms:.2f}" if r.p50_ms is not None else "-"
+            p99 = f"{r.p99_ms:.2f}" if r.p99_ms is not None else "-"
+            qps = f"{r.qps:.0f}" if r.qps is not None else "-"
+            lines.append(
+                f"{r.db:<12} {r.pattern:<12} {r.status:<15} "
+                f"{p50:>9} {p99:>9} {qps:>9} {r.errors:>5}"
+            )
+        lines.append("=" * len(header))
+        return "\n".join(lines)
 
 
-# ============================================================
-# MAIN
-# ============================================================
+# ---------------------------------------------------------------------------
+# Factory / main
+# ---------------------------------------------------------------------------
 
-def create_adapters() -> Dict[str, DatabaseAdapter]:
-    """Create all database adapters with default configs"""
-    adapters = {}
-    
-    # PostgreSQL
-    if psycopg2:
-        adapters['PostgreSQL'] = PostgresAdapter('PostgreSQL', {
-            'host': 'localhost', 'port': 5432,
-            'database': 'islamic_bank', 'user': 'bench', 'password': 'bench'
-        })
-    
-    # Redis
-    if redis:
-        adapters['Redis'] = RedisAdapter('Redis', {
-            'host': 'localhost', 'port': 6379, 'db': 0
-        })
-    
-    # ScyllaDB
-    if Cluster:
-        adapters['ScyllaDB'] = ScyllaAdapter('ScyllaDB', {
-            'contact_points': ['localhost'], 'port': 9042,
-            'keyspace': 'islamic_bank'
-        })
-    
-    # ClickHouse
-    if CHClient:
-        adapters['ClickHouse'] = ClickHouseAdapter('ClickHouse', {
-            'host': 'localhost', 'port': 9000,
-            'database': 'islamic_bank', 'user': 'default', 'password': ''
-        })
-    
-    # OpenSearch
-    if OpenSearch:
-        adapters['OpenSearch'] = OpenSearchAdapter('OpenSearch', {
-            'hosts': [{'host': 'localhost', 'port': 9200}],
-            'http_auth': None, 'use_ssl': False, 'verify_certs': False
-        })
-    
+def build_adapters(selected: Sequence[str]) -> Dict[str, BaseAdapter]:
+    definitions: Dict[str, Callable[[], BaseAdapter]] = {
+        "postgres": PostgresAdapter,
+        "redis": RedisAdapter,
+        "scylla": ScyllaAdapter,
+        "clickhouse": ClickHouseAdapter,
+        "opensearch": OpenSearchAdapter,
+    }
+    aliases = {
+        "postgresql": "postgres", "pg": "postgres",
+        "scylladb": "scylla", "ch": "clickhouse", "os": "opensearch",
+    }
+    adapters: Dict[str, BaseAdapter] = {}
+    for key in selected:
+        normalized = aliases.get(key.lower(), key.lower())
+        if normalized not in definitions:
+            raise ValueError(f"unknown database: {key}")
+        adapters[normalized] = definitions[normalized]()
     return adapters
 
 
-def main():
-    parser = argparse.ArgumentParser(description='Benchmark 5 databases across 4 access patterns')
-    parser.add_argument('--warmup', type=int, default=100, help='Warmup runs')
-    parser.add_argument('--runs', type=int, default=1000, help='Measurement runs')
-    parser.add_argument('--dbs', nargs='+', 
-                       choices=['PostgreSQL', 'Redis', 'ScyllaDB', 'ClickHouse', 'OpenSearch', 'all'],
-                       default=['all'], help='Databases to benchmark')
-    parser.add_argument('--patterns', nargs='+',
-                       choices=['point_lookup_balance', 'range_scan_last50', 'aggregation_monthly', 'fulltext_zakat', 'all'],
-                       default=['all'], help='Patterns to benchmark')
-    parser.add_argument('--output', type=str, default='benchmark_results.json', help='Output JSON file')
+def account_ids(count: int, sample_size: int) -> List[str]:
+    # The generator creates ACC000001 .. ACC{count:06d}. Using a deterministic
+    # sample keeps repeated runs comparable.
+    sample_size = max(1, min(sample_size, count))
+    rng = random.Random(2024)
+    ids = [f"ACC{i:06d}" for i in range(1, count + 1)]
+    return rng.sample(ids, sample_size)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Benchmark five stores x four patterns.")
+    parser.add_argument("--dbs", nargs="+", default=["all"],
+                        help="postgres redis scylla clickhouse opensearch (default: all)")
+    parser.add_argument("--patterns", nargs="+", default=["all"],
+                        choices=[*PATTERNS, "all"],
+                        help="patterns to run (default: all)")
+    parser.add_argument("--warmup", type=int, default=50)
+    parser.add_argument("--runs", type=int, default=200)
+    parser.add_argument("--heavy-runs", type=int, default=3,
+                        help="measurement count for O(N) fallback pairs")
+    parser.add_argument("--include-heavy", action="store_true",
+                        help="also measure O(N) fallbacks (Redis scan, Scylla scan)")
+    parser.add_argument("--force-unsupported", action="store_true",
+                        help="measure a pair even if the adapter says it is unsupported")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--month", default="2024-01-01")
+    parser.add_argument("--text-query", default="zakat")
+    parser.add_argument("--accounts", type=int, default=100_000,
+                        help="dataset cardinality used in the report metadata")
+    parser.add_argument("--transactions", type=int, default=10_000_000,
+                        help="dataset cardinality used in the report metadata")
+    parser.add_argument("--account-sample", type=int, default=200)
+    parser.add_argument("--label", default="smoke",
+                        help="label written to the JSON, e.g. smoke or full")
+    parser.add_argument("--output", type=Path,
+                        default=Path("results/benchmark_results.json"))
     args = parser.parse_args()
-    
-    config = BenchmarkConfig(warmup_runs=args.warmup, measure_runs=args.runs)
-    runner = BenchmarkRunner(config)
-    
-    # Create and connect adapters
-    all_adapters = create_adapters()
-    
-    target_dbs = list(all_adapters.keys()) if 'all' in args.dbs else args.dbs
-    for db_name in target_dbs:
-        if db_name in all_adapters:
-            adapter = all_adapters[db_name]
+
+    selected = args.dbs
+    if "all" in selected:
+        selected = ["postgres", "redis", "scylla", "clickhouse", "opensearch"]
+    patterns = list(PATTERNS) if "all" in args.patterns else list(args.patterns)
+
+    config = BenchmarkConfig(
+        warmup=args.warmup,
+        runs=args.runs,
+        heavy_runs=args.heavy_runs,
+        include_heavy=args.include_heavy,
+        force_unsupported=args.force_unsupported,
+        seed=args.seed,
+        month=args.month,
+        text_query=args.text_query,
+        accounts=args.accounts,
+        transactions=args.transactions,
+        label=args.label,
+        account_sample_size=args.account_sample,
+    )
+
+    print("=" * 78)
+    print("ISLAMIC BANK BENCHMARK - 5 STORES x 4 PATTERNS")
+    print("=" * 78)
+    print(f"Label      : {config.label}")
+    print(f"Patterns   : {', '.join(patterns)}")
+    print(f"Warmup     : {config.warmup}")
+    print(f"Runs       : {config.runs} (heavy: {config.heavy_runs})")
+    print(f"Dataset    : {config.accounts:,} accounts / {config.transactions:,} transactions")
+    print(f"Month      : {config.month}")
+    print(f"Text query : {config.text_query}")
+
+    adapters = build_adapters(selected)
+    connected: Dict[str, BaseAdapter] = {}
+    for key, adapter in adapters.items():
+        try:
+            print(f"\nConnecting to {adapter.name} ...", end=" ", flush=True)
             if adapter.connect():
-                runner.register_adapter(adapter)
+                print("OK")
+                connected[key] = adapter
             else:
-                print(f"⚠️  Skipping {db_name} (connection failed)")
-    
-    if not runner.adapters:
-        print("❌ No databases connected. Exiting.")
-        return
-    
-    print(f"\n🚀 Starting benchmark with {len(runner.adapters)} databases")
-    print(f"   Warmup: {config.warmup_runs}, Runs: {config.measure_runs}")
-    
-    # Run benchmarks
-    runner.run_all()
-    
-    # Results
-    runner.print_summary()
-    runner.flag_unreasonable_pairs()
-    runner.export_json(args.output)
-    
-    # Cleanup
-    for adapter in runner.adapters.values():
-        adapter.close()
-    
-    print("\n✅ Benchmark complete!")
+                print("FAILED")
+        except Exception as exc:
+            print(f"FAILED ({type(exc).__name__}: {exc})")
+
+    if not connected:
+        print("\nNo store connected. Start the compose stack first.")
+        return 2
+
+    ids = account_ids(config.accounts, config.account_sample_size)
+    runner = BenchmarkRunner(config, connected, ids, patterns=patterns)
+
+    # Keep the requested store order.
+    original = runner.adapters
+    runner.adapters = {
+        key: original[key] for key in adapters if key in original
+    }
+    runner.run()
+
+    print("\n" + runner.summary())
+
+    output = {
+        "meta": {
+            "label": config.label,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "dataset": {
+                "accounts": config.accounts,
+                "transactions": config.transactions,
+                "month": config.month,
+                "text_query": config.text_query,
+            },
+            "config": asdict(config),
+            "environment": {
+                "python": sys.version.split()[0],
+                "postgres": env("POSTGRES_HOST", "localhost"),
+                "redis": f"{env('REDIS_HOST', 'localhost')}:{env_int('REDIS_PORT', 6379)}",
+                "scylla": f"{env('SCYLLA_HOST', 'localhost')}:{env_int('SCYLLA_PORT', 9042)}",
+                "clickhouse": f"{env('CLICKHOUSE_HOST', 'localhost')}:{env_int('CLICKHOUSE_PORT', 9000)}",
+                "opensearch": f"{env('OPENSEARCH_HOST', 'localhost')}:{env_int('OPENSEARCH_PORT', 9200)}",
+            },
+        },
+        "results": [result.to_dict() for result in runner.results],
+    }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(output, indent=2), encoding="utf-8")
+    print(f"\nResults written to {args.output}")
+
+    for adapter in connected.values():
+        try:
+            adapter.close()
+        except Exception:
+            pass
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

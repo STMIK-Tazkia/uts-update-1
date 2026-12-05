@@ -1,0 +1,25 @@
+{
+  "timestamp": "2026-12-05T23:04:16",
+  "accounts_file": "task2-5dbs\\generated_data\\accounts.csv",
+  "transactions_file": "task2-5dbs\\generated_data\\transactions.csv",
+  "limit": 0,
+  "redis_limit": 1000000,
+  "results": [
+    {
+      "db": "OpenSearch",
+      "status": "ok",
+      "accounts": 10000,
+      "accounts_seconds": 3.557,
+      "accounts_rows_per_sec": 2811.0,
+      "transactions": 100000,
+      "transactions_seconds": 25.502,
+      "transactions_rows_per_sec": 3921.3,
+      "method": "_bulk API with refresh_interval=-1",
+      "bulk_errors": {
+        "accounts": 0,
+        "transactions": 0
+      },
+      "wall_seconds": 34.247
+    }
+  ]
+}
