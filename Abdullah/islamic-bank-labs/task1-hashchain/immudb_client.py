@@ -38,7 +38,7 @@ class ImmudbContractStore:
         """Authenticate and select database"""
         self.client.login(self.username, self.password)
         self.client.useDatabase(self.database)
-        print(f"✅ Connected to immudb database: {self.database}")
+        print(f"[OK] Connected to immudb database: {self.database}")
     
     def verified_set(self, key: str, value: str) -> Dict[str, Any]:
         """
@@ -122,7 +122,7 @@ class ImmudbContractStore:
             'index': entry.index,
             'inclusion_proof': entry.proof is not None
         }
-        print(f"🔐 safeGet: {key}")
+        print(f"[SAFE] safeGet: {key}")
         print(f"   Value: {result['value'][:50]}...")
         print(f"   Inclusion proof: {result['inclusion_proof']}")
         return result
@@ -130,7 +130,7 @@ class ImmudbContractStore:
     def set_reference(self, reference: str, key: str) -> Dict[str, Any]:
         """Create a named reference to a key (like a branch/tag)"""
         ref = self.client.setReference(reference.encode(), key.encode())
-        print(f"🏷️  Reference set: {reference} -> {key}")
+        print(f"[REF] Reference set: {reference} -> {key}")
         return {'reference': reference, 'key': key, 'index': ref.index}
     
     def get_reference(self, reference: str) -> Dict[str, Any]:
@@ -161,13 +161,13 @@ def demo():
     print("=" * 70)
     
     # Wait for immudb to be ready
-    print("\n⏳ Waiting for immudb to be ready...")
+    print("\n[WAIT] Waiting for immudb to be ready...")
     time.sleep(3)
     
     try:
         store = ImmudbContractStore()
     except Exception as e:
-        print(f"❌ Failed to connect to immudb: {e}")
+        print(f"[FAIL] Failed to connect to immudb: {e}")
         print("   Make sure docker-compose is running: docker-compose -f docker-compose.immudb.yml up -d")
         return
     
@@ -256,7 +256,7 @@ def demo():
     print(f"   Index: {root['index']}")
     
     print("\n" + "=" * 70)
-    print("✅ DEMO COMPLETE - All operations cryptographically verified!")
+    print("[OK] DEMO COMPLETE - All operations cryptographically verified!")
     print("=" * 70)
     print("\nKey properties demonstrated:")
     print("  • verifiedSet: Append-only with Merkle proof")

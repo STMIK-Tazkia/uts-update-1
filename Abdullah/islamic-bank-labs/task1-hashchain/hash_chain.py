@@ -131,7 +131,7 @@ def demo():
     chain = HashChain("contract_chain.json")
     
     # Add two versions of akad:1
-    print("\n📝 Adding contract versions...")
+    print("\n[+] Adding contract versions...")
     n1 = chain.add_note("akad:1", "Mudharabah Agreement v1 - Initial capital 100M IDR, profit share 60/40")
     print(f"   v1: {n1.hash[:16]}... (prev: {n1.prev_hash[:16]}...)")
     
@@ -142,19 +142,19 @@ def demo():
     print(f"   akad:2 v1: {n3.hash[:16]}... (prev: {n3.prev_hash[:16]}...)")
     
     # Verify initial chain
-    print("\n✅ Verifying chain integrity...")
+    print("\n[OK] Verifying chain integrity...")
     valid, idx, err = chain.verify_chain()
     print(f"   Result: {'VALID' if valid else 'INVALID'}")
     if not valid:
         print(f"   Failed at index {idx}: {err}")
     
     # Show history for akad:1
-    print("\n📜 History for akad:1:")
+    print("\n[HISTORY] History for akad:1:")
     for note in chain.get_contract_history("akad:1"):
         print(f"   v{note.version}: {note.content[:50]}... [hash: {note.hash[:16]}...]")
     
     # TAMPER: silently edit first note
-    print("\n🔴 TAMPERING: Silently editing v1 of akad:1...")
+    print("\n[TAMPER] Silently editing v1 of akad:1...")
     original_content = chain.notes[0].content
     chain.tamper_note(0, "Mudharabah Agreement v1 - CHANGED: profit share 90/10 (FRAUD)")
     print(f"   Original: {original_content[:50]}...")
@@ -162,15 +162,15 @@ def demo():
     print(f"   Hash unchanged: {chain.notes[0].hash[:16]}...")
     
     # Verify after tampering
-    print("\n❌ Verifying chain after tampering...")
+    print("\n[FAIL] Verifying chain after tampering...")
     valid, idx, err = chain.verify_chain()
     print(f"   Result: {'VALID' if valid else 'INVALID'}")
     if not valid:
-        print(f"   ⚠️  Detection at index {idx}: {err}")
+        print(f"   [!] Detection at index {idx}: {err}")
         print(f"   This proves the hash chain detects silent modifications!")
     
     # Show that v2 also fails (chain linkage broken)
-    print("\n🔗 Chain linkage check:")
+    print("\n[LINK] Chain linkage check:")
     print(f"   Note 0 hash: {chain.notes[0].hash[:16]}...")
     print(f"   Note 1 prev_hash: {chain.notes[1].prev_hash[:16]}...")
     print(f"   Match: {chain.notes[0].hash == chain.notes[1].prev_hash}")
