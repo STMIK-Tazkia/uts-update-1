@@ -1,0 +1,225 @@
+syntax = "proto3";
+
+package islamicbank.events;
+
+option java_package = "com.islamicbank.events";
+option java_multiple_files = true;
+option go_package = "github.com/islamicbank/events";
+
+// ============================================================
+// Transaction Event (CDC Envelope)
+// ============================================================
+message TransactionEvent {
+  string event_id = 1;           // UUID v4
+  EventType event_type = 2;      // INSERT, UPDATE, DELETE, TRUNCATE
+  string source_table = 3;       // e.g., "core.transactions"
+  int64 timestamp_ms = 4;        // Event timestamp (millis since epoch)
+  
+  TransactionPayload payload = 10;        // New state (null for DELETE)
+  TransactionPayload before_payload = 11; // Previous state (for UPDATE)
+  
+  string triggered_by = 20;      // User ID or system name
+  string correlation_id = 21;    // Distributed tracing ID
+  map<string, string> metadata = 22; // Additional metadata
+}
+
+enum EventType {
+  EVENT_TYPE_UNSPECIFIED = 0;
+  INSERT = 1;
+  UPDATE = 2;
+  DELETE = 3;
+  TRUNCATE = 4;
+}
+
+// ============================================================
+// Transaction Payload (Business Data)
+// ============================================================
+message TransactionPayload {
+  string txn_id = 1;                    // Unique transaction ID
+  string account_id = 2;                // Account identifier
+  string customer_id = 3;               // Customer identifier
+  int64 amount_cents = 4;               // Signed: +credit, -debit (in cents)
+  string currency = 5;                  // ISO 4217 (e.g., "IDR")
+  TxnType txn_type = 6;                 // Transaction type
+  string description = 7;               // Human-readable description
+  int64 txn_timestamp_ms = 8;           // Transaction timestamp (millis)
+  string merchant = 9;                  // Merchant name (optional)
+  int64 balance_after_cents = 10;       // Balance after transaction (cents)
+  string reference_txn_id = 11;         // Reference for reversals (optional)
+  string contract_id = 12;              // Associated akad contract (optional)
+  EntryType entry_type = 13;            // debit or credit
+  int64 posting_timestamp_ms = 14;      // Posting date (millis)
+  map<string, string> sharia_metadata = 15; // zakat_category, fatwa_ref, etc.
+}
+
+enum TxnType {
+  TXN_TYPE_UNSPECIFIED = 0;
+  TRANSFER_IN = 1;
+  TRANSFER_OUT = 2;
+  DEPOSIT = 3;
+  WITHDRAWAL = 4;
+  PAYMENT = 5;
+  ZAKAT = 6;
+  PROFIT_SHARE = 7;
+  FEE = 8;
+  REVERSAL = 9;
+  ADJUSTMENT = 10;
+  MUDHARABAH_CAPITAL = 11;
+  MUSHARAKAH_CONTRIBUTION = 12;
+}
+
+enum EntryType {
+  ENTRY_TYPE_UNSPECIFIED = 0;
+  DEBIT = 1;
+  CREDIT = 2;
+}
+
+// ============================================================
+// Account Event (for account changes)
+// ============================================================
+message AccountEvent {
+  string event_id = 1;
+  EventType event_type = 2;
+  string source_table = 3;       // "core.accounts"
+  int64 timestamp_ms = 4;
+  
+  AccountPayload payload = 10;
+  AccountPayload before_payload = 11;
+  
+  string triggered_by = 20;
+  string correlation_id = 21;
+}
+
+message AccountPayload {
+  string account_id = 1;
+  string customer_id = 2;
+  AccountType account_type = 3;
+  string currency = 4;
+  AccountStatus status = 5;
+  string opening_date = 6;        // YYYY-MM-DD
+  bool sharia_compliant = 7;
+  map<string, string> metadata = 8; // kyc_level, risk_rating, branch
+}
+
+enum AccountType {
+  ACCOUNT_TYPE_UNSPECIFIED = 0;
+  MUDHARABAH = 1;
+  MUSHARAKAH = 2;
+  WADIAH = 3;
+  QARD = 4;
+  SAVINGS = 5;
+  CHECKING = 6;
+}
+
+enum AccountStatus {
+  ACCOUNT_STATUS_UNSPECIFIED = 0;
+  ACTIVE = 1;
+  FROZEN = 2;
+  CLOSED = 3;
+  DORMANT = 4;
+}
+
+// ============================================================
+// Contract Event (Akad - immutable, append-only)
+// ============================================================
+message ContractEvent {
+  string event_id = 1;
+  EventType event_type = 2;       // Only INSERT (new version)
+  string source_table = 3;        // "core.contracts"
+  int64 timestamp_ms = 4;
+  
+  ContractPayload payload = 10;   // Always present (new version)
+  
+  string triggered_by = 20;
+  string correlation_id = 21;
+}
+
+message ContractPayload {
+  string contract_id = 1;         // e.g., "akad:1"
+  ContractType contract_type = 2;
+  string parties_json = 3;        // JSON string
+  string terms_json = 4;          // JSON string
+  ContractStatus status = 5;
+  int32 version = 6;              // Monotonically increasing
+  string parent_contract_id = 7;  // For amendments
+  string fatwa_reference = 8;
+  string effective_date = 9;      // YYYY-MM-DD
+  string expiry_date = 10;        // YYYY-MM-DD (optional)
+}
+
+enum ContractType {
+  CONTRACT_TYPE_UNSPECIFIED = 0;
+  MUDHARABAH = 1;
+  MUSHARAKAH = 2;
+  MURABAHAH = 3;
+  IJARAH = 4;
+  SALAM = 5;
+  ISTISNA = 6;
+  WADIAH = 7;
+  QARD = 8;
+  HIBAH = 9;
+}
+
+enum ContractStatus {
+  CONTRACT_STATUS_UNSPECIFIED = 0;
+  DRAFT = 1;
+  ACTIVE = 2;
+  AMENDED = 3;
+  EXPIRED = 4;
+  TERMINATED = 5;
+}
+
+// ============================================================
+// Ledger Entry Event (Double-entry, immutable)
+// ============================================================
+message LedgerEntryEvent {
+  string event_id = 1;
+  EventType event_type = 2;       // Only INSERT
+  string source_table = 3;        // "core.ledger_entries"
+  int64 timestamp_ms = 4;
+  
+  LedgerEntryPayload payload = 10;
+  
+  string triggered_by = 20;
+  string correlation_id = 21;
+}
+
+message LedgerEntryPayload {
+  int64 entry_id = 1;             // Auto-generated
+  string txn_id = 2;              // FK to transaction
+  string account_id = 3;          // FK to account
+  EntryType entry_type = 4;       // debit or credit
+  int64 amount_cents = 5;         // Always positive
+  string currency = 6;
+  string description = 7;
+  int64 posting_timestamp_ms = 8;
+  int64 value_timestamp_ms = 9;
+  string sharia_contract = 10;    // akad reference
+}
+
+// ============================================================
+// Schema Evolution Rules (Documentation)
+// ============================================================
+/*
+RULES FOR SCHEMA EVOLUTION (Avro/Protobuf compatibility):
+
+1. FIELD NUMBERS: Never reuse field numbers. Deleted fields -> mark as "reserved".
+2. REQUIRED FIELDS: Proto3 has no required fields. All fields optional by default.
+3. ADDING FIELDS: Always add new fields at the end with new field numbers.
+4. REMOVING FIELDS: Mark as "reserved" in Protobuf, add aliases in Avro.
+5. ENUMS: Append new values ONLY. Never reorder or remove.
+6. TYPES: Compatible changes only:
+   - int32 <-> int64 <-> uint32 <-> uint64 <-> sint32 <-> sint64
+   - fixed32 <-> sfixed32, fixed64 <-> sfixed64
+   - string <-> bytes (if valid UTF-8)
+7. MAP/LIST: Can add/remove map keys, list elements.
+8. ONEOF: Can add new fields to oneof.
+9. DEFAULTS: Provide sensible defaults for new fields.
+
+COMPATIBILITY MODE: BACKWARD (consumer can read old and new)
+- New producer with new schema -> old consumer works (ignores new fields)
+- Old producer -> new consumer works (uses defaults for missing fields)
+
+REGISTRY: Confluent Schema Registry or Apicurio
+SUBJECTS: islamicbank.events.TransactionEvent-value, etc.
+*/

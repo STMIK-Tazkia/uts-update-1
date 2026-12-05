@@ -1,0 +1,30 @@
+{
+  "name": "scylla-sink",
+  "config": {
+    "connector.class": "com.datastax.oss.kafka.sink.CassandraSinkConnector",
+    "topics": "islamicbank.core.transactions",
+    "contactPoints": "scylla",
+    "port": "9042",
+    "keyspace": "islamic_bank",
+    "table": "account_txns",
+    "loadBalancing.localDc": "dc1",
+    "auth.username": "cassandra",
+    "auth.password": "cassandra",
+    "ssl.enabled": "false",
+    "maxConcurrentRequests": "100",
+    "maxNumberOfRecordsInBatch": "50",
+    "queryExecutionTimeout": "30",
+    "errors.tolerance": "all",
+    "errors.log.enable": "true",
+    "errors.deadletterqueue.topic.name": "dlq-scylla",
+    "errors.deadletterqueue.topic.replication.factor": "1",
+    "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "key.converter.schemas.enable": "false",
+    "value.converter.schemas.enable": "false",
+    "transforms": "unwrap",
+    "transforms.unwrap.type": "io.debezium.transforms.ExtractNewRecordState",
+    "transforms.unwrap.drop.tombstones": "false",
+    "field.mapping": "txn_id=value.txn_id, account_id=value.account_id, customer_id=value.customer_id, amount=value.amount, currency=value.currency, txn_type=value.txn_type, description=value.description, timestamp=value.timestamp, merchant=value.merchant, balance_after=value.balance_after, entry_type=value.entry_type, posting_date=value.posting_date"
+  }
+}

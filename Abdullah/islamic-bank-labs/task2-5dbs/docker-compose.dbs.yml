@@ -1,0 +1,271 @@
+version: '3.8'
+
+# ============================================================
+# Task 2: Five Databases for Islamic Banking Benchmark
+# Profiles: 'sequential' (one at a time, low memory) or 'all' (parallel)
+# ============================================================
+
+services:
+  # ----------------------------------------------------------
+  # PostgreSQL 16 - Primary OLTP / Source of Truth
+  # ----------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: islamic-bank-postgres
+    environment:
+      POSTGRES_DB: islamic_bank
+      POSTGRES_USER: bench
+      POSTGRES_PASSWORD: bench
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-postgres.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bench -d islamic_bank"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 1G
+    profiles: ["sequential", "all"]
+    networks:
+      - islamic-bank-network
+
+  # ----------------------------------------------------------
+  # Redis 7 - Cache / Session / Real-time Balances
+  # ----------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: islamic-bank-redis
+    command: >
+      redis-server
+      --maxmemory 1gb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+      --save 60 1
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 1.5G
+        reservations:
+          memory: 512M
+    profiles: ["sequential", "all"]
+    networks:
+      - islamic-bank-network
+
+  # ----------------------------------------------------------
+  # ScyllaDB 5.4 - High-throughput Transaction Log / Time-series
+  # ----------------------------------------------------------
+  scylla:
+    image: scylladb/scylla:5.4
+    container_name: islamic-bank-scylla
+    ports:
+      - "9042:9042"
+      - "10000:10000"  # Prometheus metrics
+    volumes:
+      - scylla_data:/var/lib/scylla
+    environment:
+      - SCYLLA_SEEDS=scylla
+      - SCYLLA_DEVELOPER_MODE=1
+    healthcheck:
+      test: ["CMD", "nodetool", "status"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 3G
+        reservations:
+          memory: 2G
+    profiles: ["sequential", "all"]
+    networks:
+      - islamic-bank-network
+
+  # ----------------------------------------------------------
+  # ClickHouse 24.3 - OLAP / Analytics / Aggregations
+  # ----------------------------------------------------------
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.3-alpine
+    container_name: islamic-bank-clickhouse
+    ports:
+      - "8123:8123"   # HTTP
+      - "9000:9000"   # Native
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./init-clickhouse.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 3G
+        reservations:
+          memory: 1G
+    profiles: ["sequential", "all"]
+    networks:
+      - islamic-bank-network
+
+  # ----------------------------------------------------------
+  # OpenSearch 2.11 - Full-text Search / Log Analytics
+  # ----------------------------------------------------------
+  opensearch:
+    image: opensearchproject/opensearch:2.11.0
+    container_name: islamic-bank-opensearch
+    environment:
+      - discovery.type=single-node
+      - OPENSEARCH_JAVA_OPTS=-Xms1g -Xmx1g
+      - plugins.security.disabled=true
+      - bootstrap.memory_lock=true
+    ports:
+      - "9200:9200"
+      - "9600:9600"
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 1G
+    profiles: ["sequential", "all"]
+    networks:
+      - islamic-bank-network
+
+  # ----------------------------------------------------------
+  # Kafka (for CDC pipeline in Task 6)
+  # ----------------------------------------------------------
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: islamic-bank-kafka
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    ports:
+      - "9092:9092"
+    depends_on:
+      - zookeeper
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    profiles: ["all", "cdc"]
+    networks:
+      - islamic-bank-network
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: islamic-bank-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    profiles: ["all", "cdc"]
+    networks:
+      - islamic-bank-network
+
+  # ----------------------------------------------------------
+  # Debezium Connect (CDC from PostgreSQL)
+  # ----------------------------------------------------------
+  debezium:
+    image: debezium/connect:2.5
+    container_name: islamic-bank-debezium
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: debezium-group
+      CONFIG_STORAGE_TOPIC: debezium-configs
+      OFFSET_STORAGE_TOPIC: debezium-offsets
+      STATUS_STORAGE_TOPIC: debezium-status
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      CONNECT_KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+    ports:
+      - "8083:8083"
+    depends_on:
+      - kafka
+      - postgres
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    profiles: ["cdc"]
+    networks:
+      - islamic-bank-network
+
+volumes:
+  postgres_data:
+  redis_data:
+  scylla_data:
+  clickhouse_data:
+  opensearch_data:
+
+networks:
+  islamic-bank-network:
+    driver: bridge
+    name: islamic-bank-network
+
+# ============================================================
+# USAGE:
+# ------
+# Sequential (low memory - run one at a time):
+#   docker-compose -f docker-compose.dbs.yml --profile sequential up -d postgres
+#   docker-compose -f docker-compose.dbs.yml --profile sequential up -d redis
+#   docker-compose -f docker-compose.dbs.yml --profile sequential up -d scylla
+#   docker-compose -f docker-compose.dbs.yml --profile sequential up -d clickhouse
+#   docker-compose -f docker-compose.dbs.yml --profile sequential up -d opensearch
+#
+# All at once (needs ~12GB RAM):
+#   docker-compose -f docker-compose.dbs.yml --profile all up -d
+#
+# With CDC pipeline (Task 6):
+#   docker-compose -f docker-compose.dbs.yml --profile cdc up -d
+#
+# Stop all:
+#   docker-compose -f docker-compose.dbs.yml down
+# ============================================================

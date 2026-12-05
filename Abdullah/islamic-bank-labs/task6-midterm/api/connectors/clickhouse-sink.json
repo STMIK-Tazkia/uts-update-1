@@ -1,0 +1,28 @@
+{
+  "name": "clickhouse-sink",
+  "config": {
+    "connector.class": "com.clickhouse.kafka.connect.ClickHouseSinkConnector",
+    "topics": "islamicbank.core.transactions,islamicbank.core.accounts,islamicbank.core.contracts",
+    "clickhouse.host": "clickhouse",
+    "clickhouse.port": "9000",
+    "clickhouse.database": "islamic_bank",
+    "clickhouse.table": "transactions",
+    "clickhouse.username": "default",
+    "clickhouse.password": "",
+    "clickhouse.ssl.enabled": "false",
+    "errors.tolerance": "all",
+    "errors.log.enable": "true",
+    "errors.deadletterqueue.topic.name": "dlq-clickhouse",
+    "errors.deadletterqueue.topic.replication.factor": "1",
+    "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "key.converter.schemas.enable": "false",
+    "value.converter.schemas.enable": "false",
+    "transforms": "unwrap,route",
+    "transforms.unwrap.type": "io.debezium.transforms.ExtractNewRecordState",
+    "transforms.unwrap.drop.tombstones": "false",
+    "transforms.route.type": "org.apache.kafka.connect.transforms.RegexRouter",
+    "transforms.route.regex": "islamicbank\\.core\\.(.*)",
+    "transforms.route.replacement": "$1"
+  }
+}

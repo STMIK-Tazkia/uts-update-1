@@ -1,0 +1,107 @@
+{
+  "type": "record",
+  "name": "TransactionPayload",
+  "namespace": "islamicbank.events",
+  "doc": "Islamic banking transaction payload",
+  "fields": [
+    {
+      "name": "txn_id",
+      "type": "string",
+      "doc": "Unique transaction identifier"
+    },
+    {
+      "name": "account_id",
+      "type": "string",
+      "doc": "Account identifier"
+    },
+    {
+      "name": "customer_id",
+      "type": "string",
+      "doc": "Customer identifier"
+    },
+    {
+      "name": "amount_cents",
+      "type": "long",
+      "doc": "Amount in minor currency units (cents), signed: positive=credit, negative=debit"
+    },
+    {
+      "name": "currency",
+      "type": {
+        "type": "string",
+        "avro.java.string": "String"
+      },
+      "doc": "ISO 4217 currency code (e.g., IDR)"
+    },
+    {
+      "name": "txn_type",
+      "type": {
+        "type": "enum",
+        "name": "TxnType",
+        "symbols": [
+          "transfer_in", "transfer_out", "deposit", "withdrawal",
+          "payment", "zakat", "profit_share", "fee",
+          "reversal", "adjustment", "mudharabah_capital", "musharakah_contribution"
+        ]
+      },
+      "doc": "Transaction type per Sharia classification"
+    },
+    {
+      "name": "description",
+      "type": "string",
+      "doc": "Human-readable transaction description"
+    },
+    {
+      "name": "txn_timestamp_ms",
+      "type": "long",
+      "logicalType": "timestamp-millis",
+      "doc": "Transaction timestamp"
+    },
+    {
+      "name": "merchant",
+      "type": ["null", "string"],
+      "default": null,
+      "doc": "Merchant name for payments"
+    },
+    {
+      "name": "balance_after_cents",
+      "type": "long",
+      "doc": "Account balance after transaction in cents"
+    },
+    {
+      "name": "reference_txn_id",
+      "type": ["null", "string"],
+      "default": null,
+      "doc": "Reference transaction for reversals/adjustments"
+    },
+    {
+      "name": "contract_id",
+      "type": ["null", "string"],
+      "default": null,
+      "doc": "Associated Sharia contract (akad) identifier"
+    },
+    {
+      "name": "entry_type",
+      "type": {
+        "type": "enum",
+        "name": "EntryType",
+        "symbols": ["debit", "credit"]
+      },
+      "doc": "Double-entry bookkeeping entry type"
+    },
+    {
+      "name": "posting_timestamp_ms",
+      "type": "long",
+      "logicalType": "timestamp-millis",
+      "doc": "Posting date timestamp"
+    },
+    {
+      "name": "sharia_metadata",
+      "type": {
+        "type": "map",
+        "values": "string"
+      },
+      "default": {},
+      "doc": "Sharia-specific metadata: zakat_category, fatwa_ref, profit_share_pct, etc."
+    }
+  ]
+}

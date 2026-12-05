@@ -1,0 +1,34 @@
+# Grafana Datasource Provisioning
+apiVersion: 1
+
+datasources:
+  - name: ClickHouse
+    type: grafana-clickhouse-datasource
+    access: proxy
+    url: http://clickhouse:8123
+    database: islamic_bank
+    user: default
+    secureJsonData:
+      password: ""
+    jsonData:
+      defaultDatabase: islamic_bank
+    editable: false
+
+  - name: PostgreSQL
+    type: postgres
+    access: proxy
+    url: postgres:5432
+    database: islamic_bank
+    user: bench
+    secureJsonData:
+      password: bench
+    jsonData:
+      sslmode: disable
+      postgresVersion: 1600
+    editable: false
+
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://api:8000/metrics
+    editable: false

@@ -1,0 +1,53 @@
+version: '3.8'
+
+services:
+  immudb:
+    image: codenotary/immudb:latest
+    container_name: islamic-bank-immudb
+    environment:
+      - IMMUDB_ADMIN_PASSWORD=immudb
+      - IMMUDB_DB_NAME=contracts
+      - IMMUDB_AUTH=true
+      - IMMUDB_MTLS=false
+    ports:
+      - "3322:3322"   # gRPC
+      - "9497:9497"   # HTTP/Web console
+      - "8080:8080"   # Admin UI
+    volumes:
+      - immudb_data:/var/lib/immudb
+      - immudb_logs:/var/log/immudb
+    healthcheck:
+      test: ["CMD", "immugw", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 512M
+
+  immuadmin:
+    image: codenotary/immuadmin:latest
+    container_name: islamic-bank-immuadmin
+    depends_on:
+      - immudb
+    environment:
+      - IMMUADMIN_IMMUDB_ADDRESS=immudb
+      - IMMUADMIN_IMMUDB_PORT=3322
+    entrypoint: ["sleep", "infinity"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+volumes:
+  immudb_data:
+  immudb_logs:
+
+networks:
+  default:
+    name: islamic-bank-network

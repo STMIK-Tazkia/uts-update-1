@@ -1,0 +1,57 @@
+{
+  "type": "record",
+  "name": "TransactionEvent",
+  "namespace": "islamicbank.events",
+  "doc": "Change data capture event for Islamic banking transactions",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string",
+      "doc": "Unique event identifier (UUID)"
+    },
+    {
+      "name": "event_type",
+      "type": {
+        "type": "enum",
+        "name": "EventType",
+        "symbols": ["INSERT", "UPDATE", "DELETE", "TRUNCATE"]
+      },
+      "doc": "Type of database operation"
+    },
+    {
+      "name": "source_table",
+      "type": "string",
+      "doc": "Source table name (e.g., core.transactions)"
+    },
+    {
+      "name": "timestamp_ms",
+      "type": "long",
+      "logicalType": "timestamp-millis",
+      "doc": "Event timestamp in milliseconds since epoch"
+    },
+    {
+      "name": "payload",
+      "type": ["null", "TransactionPayload"],
+      "default": null,
+      "doc": "Transaction data (null for DELETE/TRUNCATE)"
+    },
+    {
+      "name": "before_payload",
+      "type": ["null", "TransactionPayload"],
+      "default": null,
+      "doc": "Previous state for UPDATE events"
+    },
+    {
+      "name": "triggered_by",
+      "type": ["null", "string"],
+      "default": null,
+      "doc": "User ID or system that triggered the change"
+    },
+    {
+      "name": "correlation_id",
+      "type": ["null", "string"],
+      "default": null,
+      "doc": "Distributed tracing correlation ID"
+    }
+  ]
+}

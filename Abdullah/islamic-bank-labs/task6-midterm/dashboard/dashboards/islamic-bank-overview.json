@@ -1,0 +1,447 @@
+{
+  "dashboard": {
+    "annotations": {
+      "list": [
+        {
+          "builtIn": 1,
+          "datasource": "-- Grafana --",
+          "enable": true,
+          "hide": true,
+          "iconColor": "rgba(0, 211, 255, 1)",
+          "name": "Annotations & Alerts",
+          "type": "dashboard"
+        }
+      ]
+    },
+    "editable": true,
+    "gnetId": null,
+    "graphTooltip": 0,
+    "id": 1,
+    "links": [],
+    "panels": [
+      {
+        "datasource": "Prometheus",
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "thresholds"},
+            "mappings": [],
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {"color": "green", "value": null},
+                {"color": "red", "value": 1}
+              ]
+            },
+            "unit": "short"
+          },
+          "overrides": []
+        },
+        "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0},
+        "id": 1,
+        "options": {
+          "colorMode": "value",
+          "graphMode": "none",
+          "justify": 0,
+          "orientation": "auto",
+          "reduceOptions": {"values": false, "calcs": ["lastNotNull"], "fields": ""},
+          "textMode": "auto"
+        },
+        "pluginVersion": "8.0.0",
+        "targets": [
+          {
+            "expr": "up{job=\"api\"}",
+            "legendFormat": "API",
+            "refId": "A"
+          }
+        ],
+        "title": "API Status",
+        "type": "stat"
+      },
+      {
+        "datasource": "Prometheus",
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "thresholds"},
+            "mappings": [],
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {"color": "green", "value": null},
+                {"color": "yellow", "value": 0.1},
+                {"color": "red", "value": 1}
+              ]
+            },
+            "unit": "s"
+          },
+          "overrides": []
+        },
+        "gridPos": {"h": 4, "w": 6, "x": 6, "y": 0},
+        "id": 2,
+        "options": {
+          "colorMode": "value",
+          "graphMode": "none",
+          "justify": 0,
+          "orientation": "auto",
+          "reduceOptions": {"values": false, "calcs": ["lastNotNull"], "fields": ""},
+          "textMode": "auto"
+        },
+        "pluginVersion": "8.0.0",
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.99, sum(rate(api_request_latency_seconds_bucket[5m])) by (le, endpoint))",
+            "legendFormat": "P99",
+            "refId": "A"
+          }
+        ],
+        "title": "API P99 Latency",
+        "type": "stat"
+      },
+      {
+        "datasource": "Prometheus",
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "thresholds"},
+            "mappings": [],
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {"color": "green", "value": null},
+                {"color": "red", "value": 100}
+              ]
+            },
+            "unit": "reqps"
+          },
+          "overrides": []
+        },
+        "gridPos": {"h": 4, "w": 6, "x": 12, "y": 0},
+        "id": 3,
+        "options": {
+          "colorMode": "value",
+          "graphMode": "none",
+          "justify": 0,
+          "orientation": "auto",
+          "reduceOptions": {"values": false, "calcs": ["lastNotNull"], "fields": ""},
+          "textMode": "auto"
+        },
+        "pluginVersion": "8.0.0",
+        "targets": [
+          {
+            "expr": "sum(rate(api_requests_total[5m]))",
+            "legendFormat": "RPS",
+            "refId": "A"
+          }
+        ],
+        "title": "API Request Rate",
+        "type": "stat"
+      },
+      {
+        "datasource": "Prometheus",
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "thresholds"},
+            "mappings": [],
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {"color": "green", "value": null},
+                {"color": "yellow", "value": 0.8},
+                {"color": "red", "value": 0.95}
+              ]
+            },
+            "unit": "percentunit"
+          },
+          "overrides": []
+        },
+        "gridPos": {"h": 4, "w": 6, "x": 18, "y": 0},
+        "id": 4,
+        "options": {
+          "colorMode": "value",
+          "graphMode": "none",
+          "justify": 0,
+          "orientation": "auto",
+          "reduceOptions": {"values": false, "calcs": ["lastNotNull"], "fields": ""},
+          "textMode": "auto"
+        },
+        "pluginVersion": "8.0.0",
+        "targets": [
+          {
+            "expr": "sum(rate(cache_hit_total[5m])) / (sum(rate(cache_hit_total[5m])) + sum(rate(cache_miss_total[5m])))",
+            "legendFormat": "Hit Rate",
+            "refId": "A"
+          }
+        ],
+        "title": "Redis Cache Hit Rate",
+        "type": "stat"
+      },
+      {
+        "datasource": "ClickHouse",
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "palette-classic"},
+            "custom": {"axisLabel": "", "axisPlacement": "auto", "barAlignment": 0, "drawStyle": "bars", "fillOpacity": 10, "gradientMode": "none", "hideFrom": {"tooltip": false, "viz": false, "legend": false}, "lineInterpolation": "linear", "lineWidth": 1, "pointSize": 5, "scaleDistribution": {"type": "linear"}, "showPoints": "never", "spanNulls": true},
+            "mappings": [],
+            "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}]},
+            "unit": "IDR"
+          },
+          "overrides": []
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 4},
+        "id": 5,
+        "options": {
+          "legend": {"calcs": [], "displayMode": "table", "placement": "bottom", "showLegend": true},
+          "tooltip": {"mode": "single", "sort": "none"}
+        },
+        "pluginVersion": "8.0.0",
+        "targets": [
+          {
+            "datasource": "ClickHouse",
+            "format": "time_series",
+            "query": "SELECT toStartOfMonth(timestamp) as month, sumIf(amount, entry_type='credit') as credits, sumIf(amount, entry_type='debit') as debits FROM islamic_bank.transactions WHERE timestamp >= now() - INTERVAL 12 MONTH GROUP BY month ORDER BY month",
+            "refId": "A"
+          }
+        ],
+        "title": "Monthly Credits vs Debits (12 Months)",
+        "type": "barchart"
+      },
+      {
+        "datasource": "ClickHouse",
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "palette-classic"},
+            "custom": {"axisLabel": "", "axisPlacement": "auto", "barAlignment": 0, "drawStyle": "line", "fillOpacity": 10, "gradientMode": "none", "hideFrom": {"tooltip": false, "viz": false, "legend": false}, "lineInterpolation": "linear", "lineWidth": 2, "pointSize": 5, "scaleDistribution": {"type": "linear"}, "showPoints": "auto", "spanNulls": true},
+            "mappings": [],
+            "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}]},
+            "unit": "IDR"
+          },
+          "overrides": []
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 4},
+        "id": 6,
+        "options": {
+          "legend": {"calcs": [], "displayMode": "table", "placement": "bottom", "showLegend": true},
+          "tooltip": {"mode": "single", "sort": "none"}
+        },
+        "pluginVersion": "8.0.0",
+        "targets": [
+          {
+            "datasource": "ClickHouse",
+            "format": "time_series",
+            "query": "SELECT toStartOfMonth(timestamp) as month, SUM(amount) as total FROM islamic_bank.transactions WHERE txn_type='zakat' AND timestamp >= now() - INTERVAL 12 MONTH GROUP BY month ORDER BY month",
+            "refId": "A"
+          }
+        ],
+        "title": "Monthly Zakat Collections",
+        "type": "timeseries"
+      },
+      {
+        "datasource": "ClickHouse",
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "thresholds"},
+            "custom": {"align": "auto", "displayMode": "auto", "filterable": false},
+            "mappings": [],
+            "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}]},
+            "unit": "IDR"
+          },
+          "overrides": []
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 12},
+        "id": 7,
+        "options": {
+          "showHeader": true,
+          "showFilter": true
+        },
+        "pluginVersion": "8.0.0",
+        "targets": [
+          {
+            "datasource": "ClickHouse",
+            "format": "table",
+            "query": "SELECT txn_type, COUNT() as count, SUM(amount) as total_amount, AVG(amount) as avg_amount FROM islamic_bank.transactions WHERE timestamp >= now() - INTERVAL 30 DAY GROUP BY txn_type ORDER BY total_amount DESC",
+            "refId": "A"
+          }
+        ],
+        "title": "Transaction Types (Last 30 Days)",
+        "type": "table"
+      },
+      {
+        "datasource": "ClickHouse",
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "thresholds"},
+            "custom": {"align": "auto", "displayMode": "auto", "filterable": false},
+            "mappings": [],
+            "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}]},
+            "unit": "IDR"
+          },
+          "overrides": []
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 12},
+        "id": 8,
+        "options": {
+          "showHeader": true,
+          "showFilter": true
+        },
+        "pluginVersion": "8.0.0",
+        "targets": [
+          {
+            "datasource": "ClickHouse",
+            "format": "table",
+            "query": "SELECT merchant, COUNT() as count, SUM(amount) as total_amount FROM islamic_bank.transactions WHERE merchant != '' AND timestamp >= now() - INTERVAL 30 DAY GROUP BY merchant ORDER BY total_amount DESC LIMIT 20",
+            "refId": "A"
+          }
+        ],
+        "title": "Top 20 Merchants (Last 30 Days)",
+        "type": "table"
+      },
+      {
+        "datasource": "Prometheus",
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "palette-classic"},
+            "custom": {"axisLabel": "", "axisPlacement": "auto", "barAlignment": 0, "drawStyle": "line", "fillOpacity": 10, "gradientMode": "none", "hideFrom": {"tooltip": false, "viz": false, "legend": false}, "lineInterpolation": "linear", "lineWidth": 1, "pointSize": 5, "scaleDistribution": {"type": "linear"}, "showPoints": "never", "spanNulls": true},
+            "mappings": [],
+            "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}]},
+            "unit": "s"
+          },
+          "overrides": []
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 20},
+        "id": 9,
+        "options": {
+          "legend": {"calcs": ["mean", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true},
+          "tooltip": {"mode": "single", "sort": "none"}
+        },
+        "pluginVersion": "8.0.0",
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.50, sum(rate(db_query_latency_seconds_bucket[5m])) by (le, store, operation))",
+            "legendFormat": "{{store}} - {{operation}} P50",
+            "refId": "A"
+          },
+          {
+            "expr": "histogram_quantile(0.95, sum(rate(db_query_latency_seconds_bucket[5m])) by (le, store, operation))",
+            "legendFormat": "{{store}} - {{operation}} P95",
+            "refId": "B"
+          },
+          {
+            "expr": "histogram_quantile(0.99, sum(rate(db_query_latency_seconds_bucket[5m])) by (le, store, operation))",
+            "legendFormat": "{{store}} - {{operation}} P99",
+            "refId": "C"
+          }
+        ],
+        "title": "Database Query Latency (P50/P95/P99)",
+        "type": "timeseries"
+      },
+      {
+        "datasource": "Prometheus",
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "palette-classic"},
+            "custom": {"axisLabel": "", "axisPlacement": "auto", "barAlignment": 0, "drawStyle": "line", "fillOpacity": 10, "gradientMode": "none", "hideFrom": {"tooltip": false, "viz": false, "legend": false}, "lineInterpolation": "linear", "lineWidth": 1, "pointSize": 5, "scaleDistribution": {"type": "linear"}, "showPoints": "never", "spanNulls": true},
+            "mappings": [],
+            "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}]},
+            "unit": "reqps"
+          },
+          "overrides": []
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 20},
+        "id": 10,
+        "options": {
+          "legend": {"calcs": [], "displayMode": "table", "placement": "bottom", "showLegend": true},
+          "tooltip": {"mode": "single", "sort": "none"}
+        },
+        "pluginVersion": "8.0.0",
+        "targets": [
+          {
+            "expr": "sum(rate(api_requests_total[5m])) by (endpoint, status)",
+            "legendFormat": "{{endpoint}} - {{status}}",
+            "refId": "A"
+          }
+        ],
+        "title": "API Request Rate by Endpoint & Status",
+        "type": "timeseries"
+      },
+      {
+        "datasource": "PostgreSQL",
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "thresholds"},
+            "custom": {"align": "auto", "displayMode": "auto", "filterable": false},
+            "mappings": [],
+            "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}]},
+            "unit": "short"
+          },
+          "overrides": []
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 28},
+        "id": 11,
+        "options": {
+          "showHeader": true,
+          "showFilter": true
+        },
+        "pluginVersion": "8.0.0",
+        "targets": [
+          {
+            "datasource": "PostgreSQL",
+            "format": "table",
+            "query": "SELECT account_type, COUNT(*) as accounts, SUM(balance_after) as total_balance FROM core.accounts a JOIN core.v_current_balances b ON a.account_id = b.account_id GROUP BY account_type ORDER BY total_balance DESC",
+            "refId": "A"
+          }
+        ],
+        "title": "Accounts by Type & Balance",
+        "type": "table"
+      },
+      {
+        "datasource": "ClickHouse",
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "palette-classic"},
+            "custom": {"axisLabel": "", "axisPlacement": "auto", "barAlignment": 0, "drawStyle": "line", "fillOpacity": 10, "gradientMode": "none", "hideFrom": {"tooltip": false, "viz": false, "legend": false}, "lineInterpolation": "linear", "lineWidth": 2, "pointSize": 5, "scaleDistribution": {"type": "linear"}, "showPoints": "auto", "spanNulls": true},
+            "mappings": [],
+            "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}]},
+            "unit": "IDR"
+          },
+          "overrides": []
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 28},
+        "id": 12,
+        "options": {
+          "legend": {"calcs": ["mean", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true},
+          "tooltip": {"mode": "single", "sort": "none"}
+        },
+        "pluginVersion": "8.0.0",
+        "targets": [
+          {
+            "datasource": "ClickHouse",
+            "format": "time_series",
+            "query": "SELECT toDate(timestamp) as day, COUNT() as txn_count FROM islamic_bank.transactions WHERE timestamp >= now() - INTERVAL 30 DAY GROUP BY day ORDER BY day",
+            "refId": "A"
+          }
+        ],
+        "title": "Daily Transaction Volume (Last 30 Days)",
+        "type": "timeseries"
+      }
+    ],
+    "refresh": "30s",
+    "schemaVersion": 38,
+    "style": "dark",
+    "tags": ["islamic-bank", "polyglot", "banking"],
+    "templating": {
+      "list": []
+    },
+    "time": {
+      "from": "now-24h",
+      "to": "now"
+    },
+    "timepicker": {},
+    "timezone": "Asia/Jakarta",
+    "title": "Islamic Digital Bank - Polyglot Persistence Overview",
+    "uid": "islamic-bank-overview",
+    "version": 1,
+    "weekStart": ""
+  },
+  "folderId": 0,
+  "folderUid": "",
+  "message": "Provisioned dashboard",
+  "overwrite": true
+}
